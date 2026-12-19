@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import sys
 import tempfile
@@ -41,16 +42,20 @@ def decode(data):
     return result
 
 
-def hook_groups(client, executable, script):
+def hook_groups(client, executable, script, *, legacy=False):
     args = ["-I", "-S", "-B", str(script)]
     if client == "claude":
         command = {"command": executable, "args": [*args, "claude-hook"]}
     else:
         if os.name == "nt":
-            # Keep paths in quoted arguments and reject cmd variable expansion.
+            # Reject cmd variable expansion and quote nontrivial paths.
             for part in (executable, str(script)):
                 require(not set(part) & set('"%!\n\r'), "Unsupported Windows path.")
-            value = f'"{Path(executable).as_posix()}" -I -S -B "{script.as_posix()}" hook'
+            # PowerShell parses a leading quoted executable as a string expression.
+            exe = Path(executable).as_posix()
+            if legacy or not re.fullmatch(r"[A-Za-z]:/[A-Za-z0-9._/-]+", exe):
+                exe = f'"{exe}"'
+            value = f'{exe} -I -S -B "{script.as_posix()}" hook'
         else:
             value = shlex.join([executable, *args, "hook"])
         command = {"command": value}
@@ -86,13 +91,17 @@ def merge_config(client, config, raw, skill, previous, remove):
     require(isinstance(hooks, dict), f"Unexpected hooks in {config}")
     gate = skill / "scripts/stop_gate.py"
     old = hook_groups(client, previous["python"], gate) if previous else {}
+    legacy = (hook_groups(client, previous["python"], gate, legacy=True)
+              if previous and client == "codex" and os.name == "nt" else old)
     for event, group in hook_groups(client, sys.executable, gate).items():
         entries = hooks.setdefault(event, [])
         require(isinstance(entries, list), f"Unexpected {event} in {config}")
         if event in old:
-            require(entries.count(old[event]) == 1,
+            matches = [i for i, entry in enumerate(entries)
+                       if entry == old[event] or entry == legacy[event]]
+            require(len(matches) == 1,
                     f"Missing, duplicate or modified {event} hook in {config}")
-            pos = entries.index(old[event])
+            pos = matches[0]
             entries.pop(pos)
         else:
             pos = len(entries)

@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -96,6 +97,40 @@ class InstallerTests(unittest.TestCase):
             result = subprocess.run(command, input=json.dumps(event).encode(), cwd=self.project,
                                     env=env, check=True, timeout=10, capture_output=True)
             self.assertIn(f"RALPH_RETRY {host}".encode(), result.stdout)
+
+    @unittest.skipUnless(os.name == "nt" and re.fullmatch(
+        r"[A-Za-z]:/[A-Za-z0-9._/-]+", Path(sys.executable).as_posix()), "Windows simple path")
+    def test_codex_windows_shell_and_legacy_update(self):
+        self.install("--target", "codex", "--project", self.project)
+        cfg = self.project / ".codex/hooks.json"
+        current = json.loads(cfg.read_bytes())
+        exe = Path(sys.executable).as_posix()
+        legacy = json.loads(cfg.read_bytes())
+        for groups in legacy["hooks"].values():
+            action = groups[0]["hooks"][0]
+            self.assertTrue(action["command"].startswith(exe + " -I "))
+            action["command"] = action["command"].replace(exe, f'"{exe}"', 1)
+        cfg.write_text(json.dumps(legacy), encoding="utf8")
+        self.install("--target", "codex", "--project", self.project)
+        self.assertEqual(json.loads(cfg.read_bytes()), current)
+        self.assertIn(b"No changes", self.install("--target", "codex", "--project", self.project))
+        command = current["hooks"]["Stop"][0]["hooks"][0]["command"]
+        shells = [[shutil.which("pwsh") or shutil.which("powershell"),
+                   "-NoProfile", "-NonInteractive", "-Command", command],
+                  f'cmd.exe /D /C "{command}"']
+        # PowerShell uses PATHEXT to recognize the native Python executable.
+        shell_env = dict(self.env)
+        shell_env.update({k: os.environ[k] for k in ("COMSPEC", "PATH", "PATHEXT")
+                          if k in os.environ})
+        for args in shells:
+            cp = subprocess.run(args, cwd=self.project, env=shell_env, input=b"{}",
+                                timeout=12, capture_output=True)
+            self.assertEqual(cp.returncode, 0, cp.stderr)
+            self.assertEqual(json.loads(cp.stdout), {})
+        legacy["hooks"]["Stop"].extend(current["hooks"]["Stop"])
+        cfg.write_text(json.dumps(legacy), encoding="utf8")
+        self.install("--target", "codex", "--project", self.project, fail=True)
+        self.assertEqual(json.loads(cfg.read_bytes()), legacy)
 
     def test_invalid_config_stops_both(self):
         self.claude.parent.mkdir()

@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"C:/Path/To/python.exe\" -I -S -B \"C:/Path/To/ralph-loop/scripts/stop_gate.py\" hook",
+            "command": "C:/Path/To/python.exe -I -S -B \"C:/Path/To/ralph-loop/scripts/stop_gate.py\" hook",
             "timeout": 3
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"C:/Path/To/python.exe\" -I -S -B \"C:/Path/To/ralph-loop/scripts/stop_gate.py\" hook",
+            "command": "C:/Path/To/python.exe -I -S -B \"C:/Path/To/ralph-loop/scripts/stop_gate.py\" hook",
             "timeout": 1
           }
         ]
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"C:/Path/To/python.exe\" -I -S -B \"C:/Path/To/ralph-loop/scripts/stop_gate.py\" hook",
+            "command": "C:/Path/To/python.exe -I -S -B \"C:/Path/To/ralph-loop/scripts/stop_gate.py\" hook",
             "timeout": 2
           }
         ],
