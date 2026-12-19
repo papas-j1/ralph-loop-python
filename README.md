@@ -4,6 +4,8 @@
 
 A Windows, macOS and Linux skill for running bounded verification loops in **OpenAI Codex** and **Claude Code**. The agent records which checks passed. If work is still pending when it tries to stop, the hook sends the missing check names back to the same session.
 
+**v1.1.0 · [Verification scope](#verification-scope)** — On Windows, the existing Codex installation and the project installation in Claude Desktop each blocked an early stop and retried once. All 22 automated tests passed on each of Windows, macOS and Ubuntu.
+
 ```text
 Explicit request → define checks → run checks → record results → Stop
                            ↑                                      │
@@ -82,16 +84,33 @@ Codex uses `CODEX_THREAD_ID` or `CODEX_SESSION_ID` and expects `turn_id`. Claude
 
 ## Verification scope
 
-[Windows, macOS and Linux results](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497321605) · [Latest runs](https://github.com/papas-j1/ralph-loop-verified/actions/workflows/tests.yml)
+### Live Windows desktop sessions
 
-| Environment | Evidence |
-| --- | --- |
-| Windows, macOS, Ubuntu | 22 offline tests per runner on Python 3.12. Includes installation, upgrades, conflict handling, removal, generated hook commands, locking and both Stop protocols. |
-| Codex desktop on Windows | The pre-existing Windows installation sent one real retry after the first attempted response. The next response recorded the check and released with `verified`. The new installer was tested separately. |
-| Claude Code on Windows | The 2.1.353 engine bundled with Claude Desktop loaded a project installation and completed two retries with local mock responses. The session-only plugin also passed on CLI 2.1.337. |
-| Claude Desktop Code tab on Windows | The project installer was used in a live local session. The first Stop triggered one retry. The task journal and the gate both reached `verified` after the check passed. |
+In each app, we deliberately left one check pending. The `Stop` hook blocked the first attempt to finish. We recorded the check as passed only after the same conversation received `RALPH_RETRY`.
 
-These results cover local execution. CI uses synthetic sessions. It does not verify desktop clients on macOS, Linux client availability, cloud execution or a model's ability to fix arbitrary failures.
+| App | Installation tested | Observed result |
+| --- | --- | --- |
+| Codex desktop 26.1215.4371.0 | Existing Windows user installation. The new installer was tested separately. | One retry, then `verified` in both the journal and the gate |
+| Claude Desktop 19.39161.4.0 · Code tab | Project installation with `install.py --target claude --project …`. Both Python scripts matched the public revision. | One retry, then `verified` in both the journal and the gate |
+
+**What to check after installation** — A task that already passes can finish without retrying. To check the retry path, look for `RALPH_RETRY` in the same conversation while a check is pending. In these trials, `.ralph-loop/<task>.json` contained one passing round, and the session's `gate-*.state` had `stops` set to 1. Both files ended with `state` set to `verified`.
+
+### Automated tests and installation checks
+
+[GitHub Actions results for public revision c41c561](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345) · [Latest runs](https://github.com/papas-j1/ralph-loop-verified/actions/workflows/tests.yml)
+
+| Runner | Python | Automated tests |
+| --- | --- | --- |
+| Windows | 3.12 | [22 of 22 passed](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345/job/155814306151) |
+| macOS | 3.12 | [22 of 22 passed](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345/job/155814305866) |
+| Linux · Ubuntu | 3.12 | [22 of 22 passed](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345/job/155814306109) |
+
+The same 22 tests ran on three operating systems, for **66 passing executions**. Synthetic sessions covered installation, upgrades, conflicts, removal, generated hook commands, file locking and both Stop protocols. Live app conversations on macOS and Linux were outside the test scope.
+
+- **Windows installer** — From a fresh public clone in a temporary user profile, we previewed the changes, installed both clients, confirmed that reinstalling made no changes, then removed the installation twice to check repeatability.
+- **Claude Code on Windows with mock responses** — The project installation with the bundled 2.1.353 engine and the session-only plugin with terminal version 2.1.337 each completed two retries before stopping.
+
+These tests cover local retries and termination. They do not establish cloud behavior or a model's ability to fix arbitrary failures.
 
 ## Limits and cancellation
 

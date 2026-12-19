@@ -4,6 +4,8 @@
 
 Windows·macOS·Linux용 **OpenAI Codex와 Claude Code**에서 같은 방식으로 작업 결과를 검사하는 스킬입니다. 에이전트가 통과한 검사 항목을 기록합니다. 응답을 종료할 때 미통과 항목이 남아 있으면 종료 훅이 같은 세션에 재시도를 요청합니다.
 
+**v1.1.0 · [검증 범위](#검증-범위)** — Windows에서 Codex 기존 설치본과 Claude 프로젝트 설치본 모두 첫 종료를 차단하고 한 번 재시도했습니다. Windows·macOS·Ubuntu에서는 각각 자동 시험 22건을 모두 통과했습니다.
+
 ```text
 명시적 요청 → 검사 항목 정의 → 실행 → 결과 기록 → 종료 시도
                                ↑                     │
@@ -82,16 +84,33 @@ Codex는 `CODEX_THREAD_ID` 또는 `CODEX_SESSION_ID`와 `turn_id`를 사용합�
 
 ## 검증 범위
 
-[Windows·macOS·Linux 실행 결과](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497321605) · [최근 실행 기록](https://github.com/papas-j1/ralph-loop-verified/actions/workflows/tests.yml)
+### Windows 데스크톱 실사용 시험
 
-| 환경 | 확인한 결과 |
-| --- | --- |
-| Windows·macOS·Ubuntu | Python 3.12에서 운영체제별 22건 통과. 설치, 갱신, 충돌 처리, 제거, 생성된 훅 명령, 파일 잠금과 두 도구의 종료 방식을 확인했습니다. |
-| Windows의 Codex 데스크톱 | 기존 Windows 설치본에서 첫 응답 종료 시 실제 재시도 요청을 한 번 받았습니다. 두 번째 응답에서 통과 결과를 기록한 뒤 `verified`로 종료했습니다. 새 설치 도구는 별도로 시험했습니다. |
-| Windows의 Claude Code | Claude 데스크톱에 포함된 2.1.353 엔진에서 프로젝트에 자동 설치한 스킬로 모의 응답을 두 번 재시도한 뒤 종료했습니다. 터미널 2.1.337에서도 세션 전용 플러그인을 확인했습니다. |
-| Windows의 Claude 데스크톱 Code 탭 | 프로젝트에 자동 설치한 스킬로 실제 로컬 대화를 시험했습니다. 첫 응답 종료 시 한 번 재시도했습니다. 검사 통과 후 작업 기록과 종료 훅 양쪽에서 `verified`를 확인했습니다. |
+두 앱의 로컬 대화에서 검사 항목 하나를 의도적으로 미완료 상태로 두었습니다. 첫 응답이 끝나려 할 때 `Stop` 훅이 종료를 차단했습니다. 같은 대화에서 `RALPH_RETRY`를 받은 뒤에만 통과를 기록했습니다.
 
-로컬 실행을 기준으로 합니다. GitHub 자동 시험에서는 모의 세션을 사용합니다. macOS 데스크톱 앱, Linux용 앱 제공 여부, 클라우드 실행과 실제 모델의 자율 수정 능력은 자동 시험 범위에 포함되지 않습니다.
+| 앱 | 시험한 설치 방식 | 관찰 결과 |
+| --- | --- | --- |
+| Codex 데스크톱 26.1215.4371.0 | 기존 Windows 사용자 설치본. 새 설치 도구는 별도로 시험했습니다. | 재시도 1회 후 작업 기록과 종료 훅 모두 `verified` |
+| Claude 데스크톱 19.39161.4.0 · Code 탭 | `install.py --target claude --project …`로 시험 프로젝트에 설치했습니다. 두 Python 스크립트는 공개본과 일치했습니다. | 재시도 1회 후 작업 기록과 종료 훅 모두 `verified` |
+
+**설치 후 확인 방법** — 이미 검사를 통과한 작업은 재시도 없이 끝날 수 있습니다. 재시도 동작을 확인하려면 미통과 항목이 남았을 때 같은 대화에서 `RALPH_RETRY`가 발생했는지 확인하세요. 이번 시험에서는 `.ralph-loop/<작업>.json`에 통과 기록 한 건이 남았고, 해당 세션의 `gate-*.state`에서 `stops`가 1이었습니다. 두 파일의 최종 `state`는 모두 `verified`였습니다.
+
+### 자동 시험과 설치 확인
+
+[공개본 c41c561의 GitHub Actions 결과](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345) · [최근 실행 기록](https://github.com/papas-j1/ralph-loop-verified/actions/workflows/tests.yml)
+
+| 실행 환경 | Python | 자동 시험 |
+| --- | --- | --- |
+| Windows | 3.12 | [22건 모두 통과](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345/job/155814306151) |
+| macOS | 3.12 | [22건 모두 통과](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345/job/155814305866) |
+| Linux · Ubuntu | 3.12 | [22건 모두 통과](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345/job/155814306109) |
+
+같은 시험 22건을 세 운영체제에서 실행해 **총 66건이 통과**했습니다. 모의 세션으로 설치·갱신·충돌 처리·제거, 생성된 훅 명령, 파일 잠금과 두 도구의 종료 처리를 검사했습니다. macOS와 Linux에서 실제 앱 대화는 시험하지 않았습니다.
+
+- **Windows 설치 시험** — 공개 저장소를 새로 복제한 뒤 임시 사용자 환경에서 변경 미리 보기, 두 도구 설치, 재설치 시 변경 없음, 제거와 반복 제거를 확인했습니다.
+- **Windows Claude Code 모의 응답 시험** — 데스크톱에 포함된 엔진 2.1.353의 프로젝트 설치와 터미널 2.1.337의 세션 전용 플러그인에서 각각 두 번 재시도한 뒤 종료했습니다.
+
+이 시험은 로컬에서 재시도와 종료가 동작하는지 확인합니다. 클라우드 실행이나 실제 모델이 임의의 오류를 해결할 수 있는지는 시험 범위에 포함하지 않았습니다.
 
 ## 반복 한도와 취소
 
