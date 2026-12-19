@@ -1,7 +1,8 @@
-"""Regression checks for the two Windows hook contracts. No accounts or network."""
+"""Regression checks for the Codex and Claude Code hook contracts. No accounts or network."""
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -12,7 +13,6 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@unittest.skipUnless(sys.platform == "win32", "Windows file locking is required")
 class LoopTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -21,7 +21,8 @@ class LoopTests(unittest.TestCase):
         self.cwd.mkdir()
         self.session = str(uuid.uuid4())
         self.env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR") if k in os.environ}
-        self.env.update(USERPROFILE=tmp.name, TEMP=tmp.name, TMP=tmp.name)
+        self.env.update(HOME=tmp.name, USERPROFILE=tmp.name, TEMP=tmp.name, TMP=tmp.name,
+                        TMPDIR=tmp.name)
         self.clients = {
             "codex": {"CODEX_THREAD_ID": self.session},
             "claude": {"CLAUDE_CODE_SESSION_ID": self.session},
@@ -59,6 +60,32 @@ class LoopTests(unittest.TestCase):
         data.update(extra)
         action = "claude-hook" if host == "claude" else "hook"
         return self.run_script("stop_gate.py", action, event=data, host=host)
+
+    def test_lock_contention_and_recovery(self):
+        self.start()
+        gate = runpy.run_path(str(ROOT / "scripts" / "stop_gate.py"))
+        state = next((self.cwd / ".ralph-loop").glob("*.state")).resolve()
+        with gate["lock"](state):
+            # A concurrent Stop must not mutate the gate or hold up the client.
+            self.assertEqual(self.event(), {})
+            self.control("cancel", fail=True)
+            self.assertEqual(self.control("status")["stops"], 0)
+        self.assertTrue(self.event())
+        self.assertEqual(self.control("cancel")["state"], "cancelled")
+
+    def test_check_count_limit(self):
+        checks = [f"case{i}" for i in range(80)]
+        self.run_script("rounds.py", "demo", "init", "--checks", *checks, "extra", fail=True)
+        self.journal("demo", "init", "--checks", *checks)
+        self.assertEqual(self.control("arm", "demo")["state"], "active")
+
+    def test_codex_verified_with_session_fallback(self):
+        self.clients["codex"] = {"CODEX_SESSION_ID": self.session}
+        self.start(host="codex")
+        self.assertEqual(self.event(host="codex", turn_id="one")["decision"], "block")
+        self.journal("demo", "record", "--passed", "unit", "build")
+        self.assertEqual(self.event(host="codex", turn_id="one", stop_hook_active=True), {})
+        self.assertEqual(self.control("status", host="codex")["state"], "verified")
 
     def test_inactive(self):
         self.assertEqual(self.event(), {})

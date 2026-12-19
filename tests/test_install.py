@@ -1,0 +1,158 @@
+"""Exercise the installer with temporary profiles. No client or credentials required."""
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import uuid
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PY = [sys.executable, "-I", "-S", "-B"]
+
+
+class InstallerTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        self.project = self.home / "local project"
+        self.project.mkdir()
+        self.source = ROOT
+        self.env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR") if k in os.environ}
+        self.env.update(HOME=str(self.home), USERPROFILE=str(self.home),
+                        TEMP=str(self.home), TMP=str(self.home))
+        self.codex = self.home / ".codex/hooks.json"
+        self.claude = self.home / ".claude/settings.json"
+        self.skill = self.home / ".codex/skills/ralph-loop"
+
+    def install(self, *args, fail=False):
+        result = subprocess.run([*PY, self.source / "install.py", *args], cwd=self.home,
+                                env=self.env, timeout=15, capture_output=True)
+        self.assertEqual(result.returncode, int(fail), result.stderr)
+        return result.stdout
+
+    def test_dry_run(self):
+        before = list(self.home.rglob("*"))
+        self.install("--dry-run")
+        self.assertEqual(before, list(self.home.rglob("*")))
+
+    def test_merge_and_uninstall(self):
+        self.claude.parent.mkdir()
+        original = {"settings": 10, "hooks": {"Stop": [{"hooks": [{"type": "command",
+                    "command": "existing-command"}]}], "SessionEnd": []}}
+        self.claude.write_text(json.dumps(original), encoding="utf8")
+        self.install()
+        data = json.loads(self.claude.read_bytes())
+        self.assertEqual(len(data["hooks"]["Stop"]), 2)
+        self.assertEqual(data["hooks"]["Stop"][0], original["hooks"]["Stop"][0])
+        self.assertEqual(len(json.loads(self.codex.read_bytes())["hooks"]), 3)
+        self.assertEqual(len(data["hooks"]), 5)
+        self.assertEqual((self.skill / "scripts/rounds.py").read_bytes(),
+                         (ROOT / "scripts/rounds.py").read_bytes())
+        backups = list((self.home / ".ralph-loop-verified/backups").rglob("*settings.json"))
+        self.assertEqual([p.read_bytes() for p in backups], [json.dumps(original).encode()])
+        self.assertIn(b"No changes", self.install())
+        data["other"] = True
+        self.claude.write_text(json.dumps(data), encoding="utf8")
+        self.install("uninstall")
+        self.assertEqual(json.loads(self.claude.read_bytes()), dict(original, other=True))
+        self.assertFalse(self.codex.exists())
+        self.assertFalse(self.skill.exists())
+        self.assertIn(b"No changes", self.install("uninstall"))
+
+    def test_installed_hooks(self):
+        self.install("--project", self.project)
+        self.assertFalse(self.codex.exists())
+        self.assertFalse(self.claude.exists())
+        session = str(uuid.uuid4())
+        for host, directory, config, var in (
+            ("codex", ".agents/skills/ralph-loop", ".codex/hooks.json", "CODEX_THREAD_ID"),
+            ("claude", ".claude/skills/ralph-loop-verified", ".claude/settings.json",
+             "CLAUDE_CODE_SESSION_ID"),
+        ):
+            skill = self.project / directory
+            self.assertIn("name: " + skill.name, (skill / "SKILL.md").read_text(encoding="utf8"))
+            self.assertFalse((skill / ".claude-plugin").exists())
+            env = dict(self.env, **{var: session})
+            for args in (["rounds.py", host, "init", "--checks", "sample"],
+                         ["stop_gate.py", "arm", host]):
+                subprocess.run([*PY, skill / "scripts" / args[0], *args[1:]],
+                               cwd=self.project, env=env, check=True, timeout=10, capture_output=True)
+            action = json.loads((self.project / config).read_bytes())["hooks"]["Stop"][0]["hooks"][0]
+            command = action["command"]
+            if host == "claude":
+                command = [command, *action["args"]]
+            elif os.name != "nt":
+                command = shlex.split(command)
+            event = dict(hook_event_name="Stop", session_id=session, cwd=str(self.project),
+                         stop_hook_active=False)
+            if host == "codex":
+                event["turn_id"] = "first"
+            result = subprocess.run(command, input=json.dumps(event).encode(), cwd=self.project,
+                                    env=env, check=True, timeout=10, capture_output=True)
+            self.assertIn(f"RALPH_RETRY {host}".encode(), result.stdout)
+
+    def test_invalid_config_stops_both(self):
+        self.claude.parent.mkdir()
+        for raw in (b"broken", b'{"hooks":null}', b'{"hooks":{},"hooks":{}}'):
+            self.claude.write_bytes(raw)
+            self.install(fail=True)
+            self.assertFalse(self.codex.exists())
+            self.assertEqual(self.claude.read_bytes(), raw)
+
+    def test_managed_update(self):
+        self.install("--target", "codex")
+        hooks = self.codex.read_bytes()
+        self.source = self.home / "release"
+        for name in ("install.py", "SKILL.md", "NOTICE", "LICENSE", "scripts/rounds.py",
+                     "scripts/stop_gate.py", "agents/openai.yaml"):
+            dest = self.source / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, dest)
+        with (self.source / "SKILL.md").open("ab") as stream:
+            stream.write(b"\nUpdated release\n")
+        self.install("--target", "codex")
+        self.assertEqual(self.codex.read_bytes(), hooks)
+        self.assertEqual((self.source / "SKILL.md").read_bytes(), (self.skill / "SKILL.md").read_bytes())
+        self.assertIn(b"No changes", self.install("--target", "codex"))
+
+    def test_modified_file_preserved(self):
+        self.install("--target", "codex")
+        self.assertFalse(self.claude.exists())
+        path = self.skill / "SKILL.md"
+        path.write_bytes(b"user edits")
+        self.install(fail=True)
+        self.install("uninstall", fail=True)
+        self.assertEqual(path.read_bytes(), b"user edits")
+
+    def test_uninstall_preserves_unrelated_directory(self):
+        self.install("--target", "claude")
+        folder = self.home / ".claude/skills/ralph-loop-verified/agents"
+        folder.mkdir()
+        self.install("uninstall", "--target", "claude")
+        self.assertTrue(folder.is_dir())
+
+    def test_unmanaged_install_preserved(self):
+        self.skill.mkdir(parents=True)
+        (self.skill / "SKILL.md").write_bytes(b"legacy")
+        self.install(fail=True)
+        self.assertFalse(self.codex.exists())
+        self.assertEqual((self.skill / "SKILL.md").read_bytes(), b"legacy")
+
+    def test_changed_hook_preserved(self):
+        self.install("--target", "claude")
+        self.assertFalse(self.codex.exists())
+        data = json.loads(self.claude.read_bytes())
+        data["hooks"]["Stop"][0]["hooks"][0]["timeout"] = 10
+        self.claude.write_text(json.dumps(data), encoding="utf8")
+        self.install("uninstall", "--target", "claude", fail=True)
+        self.assertEqual(json.loads(self.claude.read_bytes()), data)
+
+
+if __name__ == "__main__":
+    unittest.main()

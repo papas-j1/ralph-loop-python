@@ -24,13 +24,13 @@ def main():
     actions.add_parser('record').add_argument('--passed',type=token,nargs='*',required=True)
     actions.add_parser('block').add_argument('--reason',required=True,type=token)
     a=p.parse_args()
-    folder=Path.cwd()/'.ralph-loop'
+    folder=Path.cwd().resolve(strict=True)/'.ralph-loop'
     path=folder/(a.task+'.json')
     if path.resolve()!=path or path.is_symlink():
         p.error('linked state path')
     if a.op=='init':
-        if not 1<=a.limit<=50 or len(a.checks)!=len(set(a.checks)):
-            p.error('limit 1..50 and unique checks required')
+        if not 1<=a.limit<=50 or len(a.checks)>80 or len(a.checks)!=len(set(a.checks)):
+            p.error('limit 1..50 and 1..80 unique checks required')
         if path.exists():p.error('state exists, use status')
         folder.mkdir(exist_ok=True)
         data=dict(task=a.task,checks=a.checks,limit=a.limit,state='ready',rounds=[])

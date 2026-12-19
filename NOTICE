@@ -2,7 +2,7 @@ Ralph Loop Verified
 Maintained by papas-j1
 https://github.com/papas-j1/ralph-loop-verified
 
-This Windows implementation draws on:
+This cross-platform implementation draws on:
 - Geoffrey Huntley's Ralph technique (https://ghuntley.com/ralph/).
 - Anthropic's Ralph Loop plugin for Claude Code, version 1.0.1
   https://github.com/anthropics/claude-plugins-official/tree/main/plugins/ralph-loop

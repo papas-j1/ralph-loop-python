@@ -1,6 +1,7 @@
-"""Bounded Windows Stop gate for Codex and Claude Code. Never evaluates a project command or prompt."""
+"""Bounded Stop gate for Codex and Claude Code. Never evaluates a project command or prompt."""
 import argparse
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -44,18 +45,33 @@ def save(p,data):
         f.flush()
         os.fsync(f.fileno())
     os.replace(f.name,p)
+def try_lock(file):
+    """Acquire a nonblocking exclusive lock until the descriptor closes."""
+    if os.name == 'nt':
+        import msvcrt
+        file.seek(0)
+        msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 @contextlib.contextmanager
 def lock(path):
-    import msvcrt
-    with safe(path.with_suffix('.lock')).open('a+b') as f:
+    # Keep a stable lock file: the state file is replaced on every update.
+    with safe(path.with_suffix('.lock')).open('a+b') as file:
         for _ in range(15):
             try:
-                f.seek(0)
-                msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
+                try_lock(file)
                 break
-            except OSError:time.sleep(.015)
-        else:raise ValueError('busy')
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                    raise
+                time.sleep(.015)
+        else:
+            raise ValueError('busy')
         yield
+
 
 def journal(p,name):
     require(isinstance(name,str) and ID.fullmatch(name))

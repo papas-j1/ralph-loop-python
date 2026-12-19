@@ -1,13 +1,13 @@
 {
   "name": "codex-ralph",
-  "description": "Use the local Ralph Loop skill and bounded verification hooks in this Windows session.",
+  "description": "Bounded verification loops for local Claude Code sessions on Windows, macOS and Linux.",
   "hooks": {
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "python.exe",
+            "command": "python",
             "args": [
               "-I",
               "-S",
@@ -25,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python.exe",
+            "command": "python",
             "args": [
               "-I",
               "-S",
@@ -43,7 +43,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python.exe",
+            "command": "python",
             "args": [
               "-I",
               "-S",
@@ -61,7 +61,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python.exe",
+            "command": "python",
             "args": [
               "-I",
               "-S",
@@ -80,7 +80,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python.exe",
+            "command": "python",
             "args": [
               "-I",
               "-S",
@@ -94,7 +94,7 @@
       }
     ]
   },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "network": {
     "hosts": []
   },
