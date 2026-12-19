@@ -4,7 +4,7 @@
 
 A Windows, macOS and Linux skill for running bounded verification loops in **OpenAI Codex** and **Claude Code**. The agent records which checks passed. If work is still pending when it tries to stop, the hook sends the missing check names back to the same session.
 
-**v1.1.0 · [Verification scope](#verification-scope)** — On Windows, the existing Codex installation and the project installation in Claude Desktop each blocked an early stop and retried once. All 22 automated tests passed on each of Windows, macOS and Ubuntu.
+**v1.1.0 · [Verification scope](#verification-scope)** — On Windows, the user installations of Codex and Claude Code each retried once and finished successfully. Automated tests passed on Windows (23), macOS (22) and Ubuntu (22).
 
 ```text
 Explicit request → define checks → run checks → record results → Stop
@@ -58,6 +58,19 @@ Custom user roots follow `CODEX_HOME` and `CLAUDE_CONFIG_DIR`. The installer pre
 
 **Existing manual install?** The installer stops on an unmanaged destination, conflicting gate or local edits. Keep that setup until you have backed it up. For a previous Git clone, move it out of the skill directory and remove only its old Ralph hook entries before adopting the installer. If Codex already works, you can install only the Claude target.
 
+### Update Codex hooks on Windows
+
+PowerShell can interpret a quoted Python executable at the start of a hook command as a string. With the earlier installer, a loop could appear active but end at the first response.
+
+1. Finish any active loops, then run `git pull --ff-only` in the cloned repository.
+2. Preview the original installation command with `--dry-run`, then run it without `--dry-run`. Keep the original `--target` and `--project` options.
+3. In Codex **Settings → Hooks** or the terminal's built-in `/hooks` command, review the `Stop`, `Interrupt` and `SessionStart` entries that run `stop_gate.py`. Codex skips a `modified` hook until you trust it again. Verify the paths and commands before approving them. Check that all three are enabled and `trusted`.
+4. Start a **new local conversation**, invoke the skill and check the [retry evidence](#verification-scope). The installer leaves trust decisions to you.
+
+For drive-letter paths containing only ASCII letters, digits, dots, underscores, hyphens and path separators after the drive prefix, the installer leaves the Python executable unquoted. The [script path stays quoted](examples/codex-hooks.json). Migration accepts exact matches for managed commands and refuses duplicates or local edits.
+
+**Path limitation** — Python executable paths containing spaces or non-ASCII characters remain quoted. PowerShell execution with those paths is unverified. Use an interpreter path matching the format above.
+
 ## Use in a local session
 
 Start a fresh session in your trusted working project. Check that the skill and its hooks have loaded. Installing the files does not start a loop. Only request a loop for a specific bounded task.
@@ -90,22 +103,22 @@ In each app, we deliberately left one check pending. The `Stop` hook blocked the
 
 | App | Installation tested | Observed result |
 | --- | --- | --- |
-| Codex desktop 26.1215.4371.0 | Existing Windows user installation. The new installer was tested separately. | One retry, then `verified` in both the journal and the gate |
-| Claude Desktop 19.39161.4.0 · Code tab | Project installation with `install.py --target claude --project …`. Both Python scripts matched the public revision. | One retry, then `verified` in both the journal and the gate |
+| Codex desktop 26.1215.4371.0 | User installation tested in a fresh conversation after correcting Python path quoting and reviewing hook trust. | One retry, then `verified` in both the journal and the gate |
+| Claude Desktop 19.39161.4.0 · Code tab | User installation invoked with `/ralph-loop-verified` after removing the project-specific hooks. | One retry, then `verified` in both the journal and the gate |
 
 **What to check after installation** — A task that already passes can finish without retrying. To check the retry path, look for `RALPH_RETRY` in the same conversation while a check is pending. In these trials, `.ralph-loop/<task>.json` contained one passing round, and the session's `gate-*.state` had `stops` set to 1. Both files ended with `state` set to `verified`.
 
 ### Automated tests and installation checks
 
-[GitHub Actions results for public revision c41c561](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345) · [Latest runs](https://github.com/papas-j1/ralph-loop-verified/actions/workflows/tests.yml)
+[GitHub Actions results for installer fix e7e0c15](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648) · [Latest runs](https://github.com/papas-j1/ralph-loop-verified/actions/workflows/tests.yml)
 
-| Runner | Python | Automated tests |
-| --- | --- | --- |
-| Windows | 3.12 | [22 of 22 passed](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345/job/155814306151) |
-| macOS | 3.12 | [22 of 22 passed](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345/job/155814305866) |
-| Linux · Ubuntu | 3.12 | [22 of 22 passed](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345/job/155814306109) |
+| Runner | Python | Passed | Skipped |
+| --- | --- | --- | --- |
+| Windows | 3.12 | [23](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648/job/155834426559) | None |
+| macOS | 3.12 | [22](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648/job/155834427042) | 1 Windows-only test |
+| Linux · Ubuntu | 3.12 | [22](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648/job/155834426979) | 1 Windows-only test |
 
-The same 22 tests ran on three operating systems, for **66 passing executions**. Synthetic sessions covered installation, upgrades, conflicts, removal, generated hook commands, file locking and both Stop protocols. Live app conversations on macOS and Linux were outside the test scope.
+All 22 shared tests passed on each of three operating systems. One additional Windows test brought the total to **67 passing executions**. It ran the hook command through PowerShell and Command Prompt and checked migration of the old command, repeat installation without changes and duplicate rejection. The shared suite used synthetic sessions to check installation, updates, conflict handling, removal, file locking and both Stop protocols. Live app conversations on macOS and Linux were outside the test scope.
 
 - **Windows installer** — From a fresh public clone in a temporary user profile, we previewed the changes, installed both clients, confirmed that reinstalling made no changes, then removed the installation twice to check repeatability.
 - **Claude Code on Windows with mock responses** — The project installation with the bundled 2.1.353 engine and the session-only plugin with terminal version 2.1.337 each completed two retries before stopping.

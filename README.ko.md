@@ -4,7 +4,7 @@
 
 Windows·macOS·Linux용 **OpenAI Codex와 Claude Code**에서 같은 방식으로 작업 결과를 검사하는 스킬입니다. 에이전트가 통과한 검사 항목을 기록합니다. 응답을 종료할 때 미통과 항목이 남아 있으면 종료 훅이 같은 세션에 재시도를 요청합니다.
 
-**v1.1.0 · [검증 범위](#검증-범위)** — Windows에서 Codex 기존 설치본과 Claude 프로젝트 설치본 모두 첫 종료를 차단하고 한 번 재시도했습니다. Windows·macOS·Ubuntu에서는 각각 자동 시험 22건을 모두 통과했습니다.
+**v1.1.0 · [검증 범위](#검증-범위)** — Windows에서 Codex와 Claude Code의 사용자 설치본이 각각 한 번 재시도한 뒤 정상 종료했습니다. Windows 자동 시험 23건, macOS와 Ubuntu 각 22건이 통과했습니다.
 
 ```text
 명시적 요청 → 검사 항목 정의 → 실행 → 결과 기록 → 종료 시도
@@ -58,6 +58,19 @@ python3 -I -S -B install.py
 
 **이전에 수동 설치했다면** 기존 스킬 폴더, 충돌하는 훅이나 직접 수정한 파일이 있으면 자동 설치가 중단됩니다. 먼저 백업하세요. 예전 Git 복제본은 스킬 폴더 밖으로 옮기고 해당 Ralph 훅 항목만 기존 설정에서 정리한 뒤 설치합니다. 이미 Codex가 정상 동작한다면 Claude Code만 선택해 설치할 수 있습니다.
 
+### Windows Codex 훅 업데이트
+
+기존 설치 도구가 등록한 Python 실행 경로를 따옴표로 감싸면 PowerShell이 이를 문자열로 해석할 수 있습니다. 이 경우 스킬을 활성화해도 첫 응답에서 종료됩니다.
+
+1. 진행 중인 반복을 끝내고 저장소를 복제한 폴더에서 `git pull --ff-only`를 실행합니다.
+2. 처음 사용한 설치 명령에 `--dry-run`을 붙여 변경 내용을 확인한 뒤, 같은 명령을 `--dry-run` 없이 실행합니다. `--target`과 `--project`는 원래 설치 범위를 유지합니다.
+3. Codex의 **설정 → Hooks** 또는 터미널 내장 명령 `/hooks`에서 `stop_gate.py`를 실행하는 `Stop`, `Interrupt`, `SessionStart`를 검토합니다. `modified`인 훅은 다시 신뢰할 때까지 실행되지 않습니다. 각 경로와 명령이 맞는지 확인하고 세 항목이 모두 활성화된 `trusted` 상태인지 확인합니다.
+4. **새 로컬 대화**에서 스킬을 호출하고 [재시도 기록](#검증-범위)을 확인합니다. 설치 도구는 신뢰 설정을 변경하지 않습니다.
+
+수정된 설치 도구는 드라이브 문자로 시작하고 영문자·숫자·점·밑줄·하이픈·경로 구분자만 쓰는 Python 경로에서 실행 파일의 따옴표를 제거합니다. [스크립트 경로의 따옴표](examples/codex-hooks.json)는 유지합니다. 기존 자동 설치 명령과 정확히 일치하는 항목만 이관하며, 중복되거나 직접 편집한 훅은 덮어쓰지 않습니다.
+
+**경로 제한** — Python 실행 파일 경로에 공백이나 한글이 있으면 따옴표가 유지됩니다. 이 경로에서 PowerShell 실행은 검증되지 않았습니다. 위 형식에 맞는 Python 경로를 권장합니다.
+
 ## 로컬 세션에서 사용하기
 
 신뢰하는 작업 프로젝트에서 새 세션을 열고 스킬과 훅이 로드됐는지 확인합니다. 설치만으로 반복은 시작되지 않습니다. 대상 작업과 한도를 지정해 명시적으로 요청하세요.
@@ -90,22 +103,22 @@ Codex는 `CODEX_THREAD_ID` 또는 `CODEX_SESSION_ID`와 `turn_id`를 사용합�
 
 | 앱 | 시험한 설치 방식 | 관찰 결과 |
 | --- | --- | --- |
-| Codex 데스크톱 26.1215.4371.0 | 기존 Windows 사용자 설치본. 새 설치 도구는 별도로 시험했습니다. | 재시도 1회 후 작업 기록과 종료 훅 모두 `verified` |
-| Claude 데스크톱 19.39161.4.0 · Code 탭 | `install.py --target claude --project …`로 시험 프로젝트에 설치했습니다. 두 Python 스크립트는 공개본과 일치했습니다. | 재시도 1회 후 작업 기록과 종료 훅 모두 `verified` |
+| Codex 데스크톱 26.1215.4371.0 | 사용자 설치본의 Python 경로 따옴표와 훅 신뢰 상태를 바로잡은 뒤 새 대화에서 확인했습니다. | 재시도 1회 후 작업 기록과 종료 훅 모두 `verified` |
+| Claude 데스크톱 19.39161.4.0 · Code 탭 | 프로젝트 전용 훅을 제거하고 사용자 설치본의 `/ralph-loop-verified`를 호출했습니다. | 재시도 1회 후 작업 기록과 종료 훅 모두 `verified` |
 
 **설치 후 확인 방법** — 이미 검사를 통과한 작업은 재시도 없이 끝날 수 있습니다. 재시도 동작을 확인하려면 미통과 항목이 남았을 때 같은 대화에서 `RALPH_RETRY`가 발생했는지 확인하세요. 이번 시험에서는 `.ralph-loop/<작업>.json`에 통과 기록 한 건이 남았고, 해당 세션의 `gate-*.state`에서 `stops`가 1이었습니다. 두 파일의 최종 `state`는 모두 `verified`였습니다.
 
 ### 자동 시험과 설치 확인
 
-[공개본 c41c561의 GitHub Actions 결과](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345) · [최근 실행 기록](https://github.com/papas-j1/ralph-loop-verified/actions/workflows/tests.yml)
+[설치 도구 수정본 e7e0c15의 GitHub Actions 결과](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648) · [최근 실행 기록](https://github.com/papas-j1/ralph-loop-verified/actions/workflows/tests.yml)
 
-| 실행 환경 | Python | 자동 시험 |
-| --- | --- | --- |
-| Windows | 3.12 | [22건 모두 통과](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345/job/155814306151) |
-| macOS | 3.12 | [22건 모두 통과](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345/job/155814305866) |
-| Linux · Ubuntu | 3.12 | [22건 모두 통과](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497832345/job/155814306109) |
+| 실행 환경 | Python | 통과 | 제외 |
+| --- | --- | --- | --- |
+| Windows | 3.12 | [23건](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648/job/155834426559) | 없음 |
+| macOS | 3.12 | [22건](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648/job/155834427042) | Windows 전용 1건 |
+| Linux · Ubuntu | 3.12 | [22건](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648/job/155834426979) | Windows 전용 1건 |
 
-같은 시험 22건을 세 운영체제에서 실행해 **총 66건이 통과**했습니다. 모의 세션으로 설치·갱신·충돌 처리·제거, 생성된 훅 명령, 파일 잠금과 두 도구의 종료 처리를 검사했습니다. macOS와 Linux에서 실제 앱 대화는 시험하지 않았습니다.
+공통 시험 22건을 세 운영체제에서 실행하고 Windows 전용 시험 1건을 추가해 **총 67건이 통과**했습니다. Windows 전용 시험은 PowerShell과 명령 프롬프트에서 훅 명령을 실행하고 기존 명령의 이관, 재설치 시 변경 없음, 중복 등록 거부를 확인했습니다. 공통 시험은 모의 세션으로 설치·갱신·충돌 처리·제거, 파일 잠금과 두 도구의 종료 처리를 검사했습니다. macOS와 Linux에서 실제 앱 대화는 시험하지 않았습니다.
 
 - **Windows 설치 시험** — 공개 저장소를 새로 복제한 뒤 임시 사용자 환경에서 변경 미리 보기, 두 도구 설치, 재설치 시 변경 없음, 제거와 반복 제거를 확인했습니다.
 - **Windows Claude Code 모의 응답 시험** — 데스크톱에 포함된 엔진 2.1.353의 프로젝트 설치와 터미널 2.1.337의 세션 전용 플러그인에서 각각 두 번 재시도한 뒤 종료했습니다.
