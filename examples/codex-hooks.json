@@ -1,0 +1,38 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/Path/To/python.exe\" -I -S -B \"C:/Path/To/ralph-loop/scripts/stop_gate.py\" hook",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/Path/To/python.exe\" -I -S -B \"C:/Path/To/ralph-loop/scripts/stop_gate.py\" hook",
+            "timeout": 1
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/Path/To/python.exe\" -I -S -B \"C:/Path/To/ralph-loop/scripts/stop_gate.py\" hook",
+            "timeout": 2
+          }
+        ],
+        "matcher": "^(resume|clear)$"
+      }
+    ]
+  }
+}

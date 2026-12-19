@@ -1,0 +1,18 @@
+Ralph Loop Verified
+Maintained by papas-j1
+https://github.com/papas-j1/ralph-loop-verified
+
+This Windows implementation draws on:
+- Geoffrey Huntley's Ralph technique (https://ghuntley.com/ralph/).
+- Anthropic's Ralph Loop plugin for Claude Code, version 1.0.1
+  https://github.com/anthropics/claude-plugins-official/tree/main/plugins/ralph-loop
+  Licensed under the Apache License, Version 2.0.
+  https://github.com/anthropics/claude-plugins-official/blob/main/plugins/ralph-loop/LICENSE
+
+This distribution uses Python-based verification journals and separate
+Codex and Claude Code hook responses. It does not bundle Anthropic's
+Bash plugin. The original plugin and this project have different
+installation steps and independent version numbers.
+
+Developed with assistance from OpenAI Codex. This community project is
+not affiliated with or endorsed by Anthropic or OpenAI.

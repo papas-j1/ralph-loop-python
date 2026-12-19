@@ -1,0 +1,107 @@
+{
+  "name": "codex-ralph",
+  "description": "Use the local Ralph Loop skill and bounded verification hooks in this Windows session.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python.exe",
+            "args": [
+              "-I",
+              "-S",
+              "-B",
+              "${CLAUDE_PLUGIN_ROOT}/scripts/stop_gate.py",
+              "claude-hook"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python.exe",
+            "args": [
+              "-I",
+              "-S",
+              "-B",
+              "${CLAUDE_PLUGIN_ROOT}/scripts/stop_gate.py",
+              "claude-hook"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python.exe",
+            "args": [
+              "-I",
+              "-S",
+              "-B",
+              "${CLAUDE_PLUGIN_ROOT}/scripts/stop_gate.py",
+              "claude-hook"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python.exe",
+            "args": [
+              "-I",
+              "-S",
+              "-B",
+              "${CLAUDE_PLUGIN_ROOT}/scripts/stop_gate.py",
+              "claude-hook"
+            ],
+            "timeout": 5
+          }
+        ],
+        "matcher": "resume|clear"
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python.exe",
+            "args": [
+              "-I",
+              "-S",
+              "-B",
+              "${CLAUDE_PLUGIN_ROOT}/scripts/stop_gate.py",
+              "claude-hook"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "version": "1.0.0",
+  "network": {
+    "hosts": []
+  },
+  "author": {
+    "name": "papas-j1",
+    "url": "https://github.com/papas-j1"
+  },
+  "repository": "https://github.com/papas-j1/ralph-loop-verified",
+  "license": "Apache-2.0"
+}

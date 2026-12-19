@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ralph Loop"
+  short_description: "검증 가능한 완료 조건까지 구현과 시험을 반복하고 중단 지점을 기록합니다"
+  default_prompt: "$ralph-loop 현재 프로젝트를 완료 기준까지 구현하고 검증해 주세요."
