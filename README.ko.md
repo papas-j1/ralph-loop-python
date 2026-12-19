@@ -1,8 +1,8 @@
 # Ralph Loop Verified
 
-[English](README.md) · [스킬 지침](SKILL.md) · [검증 코드](tests/test_loop.py) · [라이선스](LICENSE)
+[English](README.md) · [스킬 지침](SKILL.md) · [검증 코드](tests) · [라이선스](LICENSE)
 
-Windows의 **OpenAI Codex와 Claude Code**에서 같은 방식으로 작업 결과를 검사하는 스킬입니다. 에이전트가 통과한 검사 항목을 기록합니다. 응답을 종료할 때 미통과 항목이 남아 있으면 종료 훅이 같은 세션에 재시도를 요청합니다.
+Windows·macOS·Linux용 **OpenAI Codex와 Claude Code**에서 같은 방식으로 작업 결과를 검사하는 스킬입니다. 에이전트가 통과한 검사 항목을 기록합니다. 응답을 종료할 때 미통과 항목이 남아 있으면 종료 훅이 같은 세션에 재시도를 요청합니다.
 
 ```text
 명시적 요청 → 검사 항목 정의 → 실행 → 결과 기록 → 종료 시도
@@ -13,44 +13,85 @@ Windows의 **OpenAI Codex와 Claude Code**에서 같은 방식으로 작업 결�
 
 **verified의 의미**는 마지막 회차에 모든 검사가 통과로 기록됐다는 것입니다. 훅은 기록을 신뢰합니다. 시험을 실제로 실행했는지, 배포가 성공했는지는 별도로 확인해야 합니다. 미완료 상태에서도 반복이 끝날 수 있습니다.
 
-## Windows 설치
+## 자동 설치
 
-Python 3.12, Git, 명령형 훅을 지원하는 로컬 클라이언트를 사용합니다. 아래 예시는 PowerShell 기준입니다. 먼저 [스크립트](scripts)와 [Claude Code 플러그인 설정](.claude-plugin/plugin.json)을 검토하세요. 신뢰할 수 있는 프로젝트에서 사용하고 스킬은 작업 대상 폴더 밖에 설치하세요.
+**Python 3.12 이상**과 Git이 필요합니다. 외부 Python 패키지를 설치할 필요는 없습니다. [설치 도구](install.py)와 [종료 훅](scripts/stop_gate.py), 변경 예정 경로를 먼저 확인하세요. 스킬 설치 위치와 작업할 프로젝트 바깥에 저장소를 복제합니다. 설치 도구는 파일을 복사하고 기존 설정에 훅을 추가합니다. 훅의 신뢰 여부는 사용자가 결정합니다.
 
-```powershell
-$skill = "$HOME/.codex/skills/ralph-loop"
-git clone https://github.com/papas-j1/ralph-loop-verified.git $skill
-```
-
-대상 폴더가 이미 있다면 내용을 먼저 확인하세요. 시험용으로 다른 경로를 선택한 경우 아래 예시도 그에 맞게 변경합니다. 각 도구에서 훅을 별도로 연결해야 합니다.
-
-### Claude Code
-
-실행 경로의 `python.exe`가 의도한 Python인지 확인합니다. 작업할 프로젝트 폴더에서 다음 명령으로 해당 세션에만 플러그인을 불러옵니다.
+### Windows · PowerShell
 
 ```powershell
-claude --plugin-dir "$HOME/.codex/skills/ralph-loop"
+git clone https://github.com/papas-j1/ralph-loop-verified.git
+cd ralph-loop-verified
+python -I -S -B install.py --dry-run
+python -I -S -B install.py
 ```
 
-`codex-ralph` 플러그인과 훅이 로드됐는지 확인한 다음 Claude Code에서 아래 플러그인 스킬을 호출합니다. 자동 완성 목록에 다른 항목이 강조되면 이름을 다시 확인하세요.
+### macOS와 Linux · 터미널
+
+```sh
+git clone https://github.com/papas-j1/ralph-loop-verified.git
+cd ralph-loop-verified
+python3 -I -S -B install.py --dry-run
+python3 -I -S -B install.py
+```
+
+기본값은 **두 도구 모두 현재 사용자 범위에 설치**입니다. 도구별로 사용자 범위와 프로젝트 범위 중 하나만 선택하세요. 아래 예시의 `python`은 macOS와 Linux에서 `python3`로 바꿉니다.
+
+| 목적 | 명령 |
+| --- | --- |
+| Codex만 설치 | `python -I -S -B install.py --target codex` |
+| Claude Code만 설치 | `python -I -S -B install.py --target claude` |
+| 기존 프로젝트 한 곳에 설치 | `python -I -S -B install.py --project "프로젝트의 절대 경로"` |
+| 갱신 | 복제한 폴더에서 `git pull --ff-only`를 실행하고 처음 설치한 명령을 다시 실행 |
+| 제거 | `python -I -S -B install.py uninstall`에 처음 사용한 대상과 범위 옵션 추가 |
+
+모든 명령에 `--dry-run`을 추가해 변경 경로를 미리 볼 수 있습니다. 진행 중인 반복 작업을 먼저 중단하세요. 설치에 사용한 Python의 절대 경로를 훅에 기록하므로 해당 실행 파일을 유지합니다. 다른 컴퓨터에는 설정을 복사하지 말고 새로 설치하세요.
+
+| 도구 | 사용자 기본 경로 | 프로젝트 경로 |
+| --- | --- | --- |
+| Codex | `~/.codex/skills/ralph-loop`, `~/.codex/hooks.json` | `.agents/skills/ralph-loop`, `.codex/hooks.json` |
+| Claude Code | `~/.claude/skills/ralph-loop-verified`, `~/.claude/settings.json` | `.claude/skills/ralph-loop-verified`, `.claude/settings.json` |
+
+사용자 범위에서는 `CODEX_HOME`과 `CLAUDE_CONFIG_DIR`로 지정한 경로를 우선합니다. 표준 JSON 형식의 기존 설정에서 관련 없는 항목을 유지합니다. 원래 파일을 교체하기 전 `~/.ralph-loop-verified/backups/`에 백업합니다. **백업에 민감한 설정이 포함될 수 있으므로 공유하지 마세요.** 프로젝트에 설치하면 절대 경로와 설치 정보가 남으므로 Git에 올릴 파일을 확인하세요.
+
+**이전에 수동 설치했다면** 기존 스킬 폴더, 충돌하는 훅이나 직접 수정한 파일이 있으면 자동 설치가 중단됩니다. 먼저 백업하세요. 예전 Git 복제본은 스킬 폴더 밖으로 옮기고 해당 Ralph 훅 항목만 기존 설정에서 정리한 뒤 설치합니다. 이미 Codex가 정상 동작한다면 Claude Code만 선택해 설치할 수 있습니다.
+
+## 로컬 세션에서 사용하기
+
+신뢰하는 작업 프로젝트에서 새 세션을 열고 스킬과 훅이 로드됐는지 확인합니다. 설치만으로 반복은 시작되지 않습니다. 대상 작업과 한도를 지정해 명시적으로 요청하세요.
+
+### Codex · 데스크톱 앱과 터미널
+
+`Stop`, `Interrupt`, `SessionStart`의 실제 정의를 검토하고 신뢰 여부를 결정합니다. 데스크톱 앱에서 **설정 → 훅** 메뉴를 사용할 수 있으면 해당 메뉴를 엽니다. 터미널에서는 내장 명령 `/hooks`를 사용합니다. 스킬 이름에 접두어가 붙어 있다면 설치한 항목을 선택하세요. [Codex 훅 공식 문서](https://developers.openai.com/codex/hooks/)
 
 ```text
-/codex-ralph:ralph-loop 실패하는 파서 시험을 수정하세요. 파서 시험과 전체 시험을 검증하고 6회 이내로 제한하세요. 게시와 배포는 제외합니다.
+$ralph-loop 실패하는 파서 시험을 수정하고 파서 시험과 전체 시험을 검증하세요. 최대 6회로 제한합니다. 게시와 배포는 제외합니다.
 ```
 
-`CLAUDE_CODE_SESSION_ID`와 제공된 `prompt_id`로 요청을 구분합니다. Stop 훅은 `additionalContext`로 재시도를 요청합니다. jq와 완료 문구는 필요하지 않습니다. 같은 세션에서 다른 Ralph 반복 기능을 동시에 활성화하지 마세요. [Claude Code 훅 공식 문서](https://code.claude.com/docs/en/hooks#stop)
+### Claude Code · 데스크톱 앱 Code 탭과 터미널
 
-### Codex
-
-1. [훅 설정 예시](examples/codex-hooks.json)의 각 명령에서 Python 실행 파일과 설치한 스크립트 경로를 신뢰할 수 있는 실제 절대 경로로 바꿉니다. 마지막 `hook` 인자는 유지합니다.
-2. 사용자 훅 파일에 `Stop`, `Interrupt`, `SessionStart` 항목을 병합합니다. 기본 경로는 `$HOME/.codex/hooks.json`입니다. 기존 항목을 유지하고 중복 등록을 피합니다.
-3. 새 세션을 열고 [Codex 훅 공식 문서](https://developers.openai.com/codex/hooks/)에 따라 등록된 정의를 검토하고 신뢰 여부를 결정합니다. 스킬 이름에 접두어가 붙어 있으면 목록에서 설치한 Ralph Loop 항목을 선택합니다.
+같은 프로젝트에서 **로컬** 세션을 엽니다. 프로젝트 신뢰 요청과 등록된 훅을 확인합니다. 자동 완성 목록에 강조된 스킬 이름을 확인한 뒤 Enter를 누르세요. [데스크톱 설정](https://code.claude.com/docs/en/desktop) · [Stop 훅](https://code.claude.com/docs/en/hooks#stop)
 
 ```text
-$ralph-loop 실패하는 파서 시험을 수정하세요. 파서 시험과 전체 시험을 검증하고 6회 이내로 제한하세요. 게시와 배포는 제외합니다.
+/ralph-loop-verified 실패하는 파서 시험을 수정하고 파서 시험과 전체 시험을 검증하세요. 최대 6회로 제한합니다. 게시와 배포는 제외합니다.
 ```
 
-Codex는 `CODEX_THREAD_ID` 또는 `CODEX_SESSION_ID`로 세션을 판별합니다. Stop 입력에는 `turn_id`가 필요합니다. 스킬 설치만으로는 종료 차단이 활성화되지 않습니다.
+**한 세션에만 적용하려면** Claude Code용 자동 설치를 생략하고 실행 경로에서 `python`이 Python 3.12 이상인지 확인하세요. 작업 프로젝트에서 `claude --plugin-dir "복제한 ralph-loop-verified 폴더의 절대 경로"`로 시작하고 `/codex-ralph:ralph-loop`를 호출합니다. 자동 설치한 Claude 훅과 플러그인을 동시에 사용하지 마세요. Anthropic의 `/ralph-loop`는 별도 플러그인입니다.
+
+Codex는 `CODEX_THREAD_ID` 또는 `CODEX_SESSION_ID`와 `turn_id`를 사용합니다. Claude Code는 `CLAUDE_CODE_SESSION_ID`와 제공된 `prompt_id`로 요청을 구분합니다. Stop 훅은 `additionalContext`로 재시도를 요청합니다. 두 도구 모두 로컬 검사 기록을 사용하며 jq와 완료 문구가 필요하지 않습니다.
+
+## 검증 범위
+
+[Windows·macOS·Linux 실행 결과](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50497321605) · [최근 실행 기록](https://github.com/papas-j1/ralph-loop-verified/actions/workflows/tests.yml)
+
+| 환경 | 확인한 결과 |
+| --- | --- |
+| Windows·macOS·Ubuntu | Python 3.12에서 운영체제별 22건 통과. 설치, 갱신, 충돌 처리, 제거, 생성된 훅 명령, 파일 잠금과 두 도구의 종료 방식을 확인했습니다. |
+| Windows의 Codex 데스크톱 | 기존 Windows 설치본에서 첫 응답 종료 시 실제 재시도 요청을 한 번 받았습니다. 두 번째 응답에서 통과 결과를 기록한 뒤 `verified`로 종료했습니다. 새 설치 도구는 별도로 시험했습니다. |
+| Windows의 Claude Code | Claude 데스크톱에 포함된 2.1.353 엔진에서 프로젝트에 자동 설치한 스킬로 모의 응답을 두 번 재시도한 뒤 종료했습니다. 터미널 2.1.337에서도 세션 전용 플러그인을 확인했습니다. |
+| Windows의 Claude 데스크톱 Code 탭 | 프로젝트에 자동 설치한 스킬로 실제 로컬 대화를 시험했습니다. 첫 응답 종료 시 한 번 재시도했습니다. 검사 통과 후 작업 기록과 종료 훅 양쪽에서 `verified`를 확인했습니다. |
+
+로컬 실행을 기준으로 합니다. GitHub 자동 시험에서는 모의 세션을 사용합니다. macOS 데스크톱 앱, Linux용 앱 제공 여부, 클라우드 실행과 실제 모델의 자율 수정 능력은 자동 시험 범위에 포함되지 않습니다.
 
 ## 반복 한도와 취소
 
@@ -65,12 +106,12 @@ Codex는 `CODEX_THREAD_ID` 또는 `CODEX_SESSION_ID`로 세션을 판별합니�
 
 한 번의 활성화는 최대 4시간 유효합니다. 검사 회차와 종료 시도는 별도로 계산합니다. 도구가 먼저 턴을 끝낼 수도 있습니다. 사용자 결정이나 승인이 필요하면 반복을 먼저 중단합니다. 모델을 반복 호출하면 사용량이 소모될 수 있습니다.
 
-에이전트에 중단을 요청하거나 **작업을 시작한 세션과 폴더**에서 다음 명령을 사용하세요. 두 번째 명령은 취소할 때만 실행합니다.
+에이전트에 중단을 요청하거나 **작업을 시작한 세션과 폴더**에서 다음 명령을 사용하세요. 아래는 Windows에서 Codex를 사용자 범위에 설치한 예입니다. Claude Code에서는 `$HOME/.claude/skills/ralph-loop-verified/scripts/stop_gate.py`로 경로를 바꿉니다. 프로젝트에 설치했다면 해당 프로젝트의 스킬 경로를 사용합니다. macOS와 Linux에서는 `gate="..."` 형식과 `python3`를 사용합니다. 마지막 명령은 취소할 때만 실행합니다.
 
 ```powershell
 $gate = "$HOME/.codex/skills/ralph-loop/scripts/stop_gate.py"
-python -I -S -B $gate status
-python -I -S -B $gate cancel
+python -I -S -B "$gate" status
+python -I -S -B "$gate" cancel
 ```
 
 두 도구의 세션 환경 변수가 모두 존재하면 명령 끝에 `--host codex` 또는 `--host claude`를 지정합니다. 세션 식별자를 임의로 만들지 마세요. active 표시는 로컬 상태만 확인해 줍니다.
@@ -82,7 +123,7 @@ python -I -S -B $gate cancel
 - 스킬 폴더에서 아래 첫 명령으로 임시 폴더와 모의 세션을 사용하는 검증을 실행합니다. 모델 계정은 필요하지 않습니다. 두 번째 명령은 선택 사항이며 플러그인 구성을 검사합니다.
 
 ```powershell
-python -I -S -B tests/test_loop.py -v
+python -I -S -B -m unittest discover -s tests -v
 claude plugin validate . --strict
 ```
 
