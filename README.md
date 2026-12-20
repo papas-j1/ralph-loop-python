@@ -101,7 +101,7 @@ Codex uses `CODEX_THREAD_ID` or `CODEX_SESSION_ID` and expects `turn_id`. Claude
 
 ### v1.1.1 changes and tests
 
-Windows · Python 3.12.10 · [36 local tests](tests) passed with zero failures or skips. We used temporary profiles and simulated sessions. The live desktop trials below were run on v1.1.0.
+Windows · Python 3.12.10 · [36 local tests](tests) passed with zero failures or skips. We used temporary profiles and simulated sessions.
 
 **[GitHub Actions for bc0185f](https://github.com/papas-j1/ralph-loop-python/actions/runs/50593043952)** — 36 tests passed on Windows, 33 on macOS and 33 on Ubuntu. macOS and Ubuntu each skipped three Windows-only tests. All three jobs used simulated sessions.
 
@@ -114,6 +114,17 @@ Windows · Python 3.12.10 · [36 local tests](tests) passed with zero failures o
 | Install recovery | A settings write failure rolls back changes and removes only newly created empty directories. Existing settings and concurrent files survive. |
 
 `.ralph-loop/task-<task>.budget` stores the Stop history. Give each new task its own ID. Keep existing records intact when a task reaches its limit.
+
+### Windows desktop retry check · 20 December 2026
+
+**Live sessions** — We tested a local build whose Stop hook code differed from the public tag. After restarting both apps, we opened a fresh local conversation in each. We left one check pending and recorded it as passed only after the same conversation received a retry request.
+
+| App | First attempt to finish | Automatic retries | Final journal and gate states |
+| --- | --- | --- | --- |
+| Codex desktop | Blocked | 1 | Both `verified` |
+| Claude Desktop · Code tab | Blocked | 1 | Both `verified` |
+
+**[Public tag v1.1.1](https://github.com/papas-j1/ralph-loop-python/tree/v1.1.1)** — We separately supplied simulated `Stop` events for each client to the tagged Python scripts. Both returned `RALPH_RETRY` on the first attempt. After we recorded the passing check, the next Stop left both the journal and the gate in the `verified` state. This check ran without the desktop apps.
 
 ### v1.1.0 · Live Windows desktop sessions
 

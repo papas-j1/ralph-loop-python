@@ -105,7 +105,7 @@ python3 -I -S -B install.py
 <p>Codex는 <code>CODEX_THREAD_ID</code> 또는 <code>CODEX_SESSION_ID</code>와 <code>turn_id</code>를 사용합니다. Claude Code는 <code>CLAUDE_CODE_SESSION_ID</code>와 제공된 <code>prompt_id</code>로 요청을 구분합니다. Stop 훅은 <code>additionalContext</code>로 재시도를 요청합니다. 두 도구 모두 로컬 검사 기록을 사용하며 jq와 완료 문구가 필요하지 않습니다.</p>
 </article></details>
 <details id="검증-범위" ><summary>검증 범위</summary><article><h3>v1.1.1 변경 사항과 검증</h3>
-<p>Windows · Python 3.12.10 · <a href="tests">로컬 자동 시험 36건</a> 통과 · 실패 0건 · 건너뜀 0건. 임시 사용자 폴더와 모의 세션을 사용했습니다. 아래 데스크톱 실사용 기록은 v1.1.0에서 확인했습니다.</p>
+<p>Windows · Python 3.12.10 · <a href="tests">로컬 자동 시험 36건</a> 통과 · 실패 0건 · 건너뜀 0건. 임시 사용자 폴더와 모의 세션을 사용했습니다.</p>
 <p><strong><a href="https://github.com/papas-j1/ralph-loop-python/actions/runs/50593043952">공개판 bc0185f의 GitHub Actions 결과</a></strong> — Windows 36건, macOS 33건, Ubuntu 33건이 통과했습니다. macOS와 Ubuntu는 각각 Windows 전용 시험 3건을 건너뛰었습니다. 세 운영체제의 시험은 모의 세션을 사용했습니다.</p>
 <div class="tbl"><table>
 <thead>
@@ -138,6 +138,33 @@ python3 -I -S -B install.py
 </tbody>
 </table></div>
 <p><code>.ralph-loop/task-&lt;작업&gt;.budget</code>에는 종료 시도 이력이 남습니다. 새 작업에는 새 이름을 사용하세요. 한도에 도달한 작업을 다시 실행하려고 기록을 지우지 마세요.</p>
+<h3>Windows 데스크톱 재시도 확인 · 2026년 12월 20일</h3>
+<p><strong>실제 앱 대화</strong> — 공개 태그와 종료 훅 코드가 다른 로컬 빌드로 시험했습니다. 두 앱을 재시작한 뒤 각각 새 로컬 대화를 열었습니다. 검사 한 항목을 미통과로 남기고, 같은 대화에서 재시도 요청을 받은 뒤에만 통과를 기록했습니다.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>앱</th>
+<th>첫 종료 시도</th>
+<th>자동 재시도</th>
+<th>작업 기록과 종료 훅의 최종 상태</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Codex 데스크톱</td>
+<td>차단</td>
+<td>1회</td>
+<td>모두 <code>verified</code></td>
+</tr>
+<tr>
+<td>Claude 데스크톱 · Code 탭</td>
+<td>차단</td>
+<td>1회</td>
+<td>모두 <code>verified</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><a href="https://github.com/papas-j1/ralph-loop-python/tree/v1.1.1">공개 태그 v1.1.1</a> 확인</strong> — 태그의 Python 스크립트에 두 앱의 <code>Stop</code> 이벤트를 각각 모의 입력했습니다. 두 경우 모두 첫 종료 시도에 <code>RALPH_RETRY</code>가 반환됐습니다. 검사 통과를 기록한 뒤 다음 종료 시도에서 작업 기록과 종료 훅이 모두 <code>verified</code>로 끝났습니다. 이 시험은 데스크톱 앱을 실행하지 않고 진행했습니다.</p>
 <h3>v1.1.0 · Windows 데스크톱 실사용 시험</h3>
 <p>두 앱의 로컬 대화에서 검사 항목 하나를 의도적으로 미완료 상태로 두었습니다. 첫 응답이 끝나려 할 때 <code>Stop</code> 훅이 종료를 차단했습니다. 같은 대화에서 <code>RALPH_RETRY</code>를 받은 뒤에만 통과를 기록했습니다.</p>
 <div class="tbl"><table>

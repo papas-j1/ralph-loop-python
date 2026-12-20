@@ -105,7 +105,7 @@ python3 -I -S -B install.py
 <p>Codex uses <code>CODEX_THREAD_ID</code> or <code>CODEX_SESSION_ID</code> and expects <code>turn_id</code>. Claude Code uses <code>CLAUDE_CODE_SESSION_ID</code>, optional <code>prompt_id</code> and a Stop response with <code>additionalContext</code>. Both use a local task journal. No jq or completion phrase is required.</p>
 </article></details>
 <details id="verification-scope" ><summary>Verification scope</summary><article><h3>v1.1.1 changes and tests</h3>
-<p>Windows · Python 3.12.10 · <a href="tests">36 local tests</a> passed with zero failures or skips. We used temporary profiles and simulated sessions. The live desktop trials below were run on v1.1.0.</p>
+<p>Windows · Python 3.12.10 · <a href="tests">36 local tests</a> passed with zero failures or skips. We used temporary profiles and simulated sessions.</p>
 <p><strong><a href="https://github.com/papas-j1/ralph-loop-python/actions/runs/50593043952">GitHub Actions for bc0185f</a></strong> — 36 tests passed on Windows, 33 on macOS and 33 on Ubuntu. macOS and Ubuntu each skipped three Windows-only tests. All three jobs used simulated sessions.</p>
 <div class="tbl"><table>
 <thead>
@@ -138,6 +138,33 @@ python3 -I -S -B install.py
 </tbody>
 </table></div>
 <p><code>.ralph-loop/task-&lt;task&gt;.budget</code> stores the Stop history. Give each new task its own ID. Keep existing records intact when a task reaches its limit.</p>
+<h3>Windows desktop retry check · 20 December 2026</h3>
+<p><strong>Live sessions</strong> — We tested a local build whose Stop hook code differed from the public tag. After restarting both apps, we opened a fresh local conversation in each. We left one check pending and recorded it as passed only after the same conversation received a retry request.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>App</th>
+<th>First attempt to finish</th>
+<th>Automatic retries</th>
+<th>Final journal and gate states</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Codex desktop</td>
+<td>Blocked</td>
+<td>1</td>
+<td>Both <code>verified</code></td>
+</tr>
+<tr>
+<td>Claude Desktop · Code tab</td>
+<td>Blocked</td>
+<td>1</td>
+<td>Both <code>verified</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><a href="https://github.com/papas-j1/ralph-loop-python/tree/v1.1.1">Public tag v1.1.1</a></strong> — We separately supplied simulated <code>Stop</code> events for each client to the tagged Python scripts. Both returned <code>RALPH_RETRY</code> on the first attempt. After we recorded the passing check, the next Stop left both the journal and the gate in the <code>verified</code> state. This check ran without the desktop apps.</p>
 <h3>v1.1.0 · Live Windows desktop sessions</h3>
 <p>In each app, we deliberately left one check pending. The <code>Stop</code> hook blocked the first attempt to finish. We recorded the check as passed only after the same conversation received <code>RALPH_RETRY</code>.</p>
 <div class="tbl"><table>
