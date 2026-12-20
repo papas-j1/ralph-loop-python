@@ -4,7 +4,7 @@
 
 A Windows, macOS and Linux skill for running bounded verification loops in **OpenAI Codex** and **Claude Code**. The agent records which checks passed. If work is still pending when it tries to stop, the hook sends the missing check names back to the same session.
 
-**v1.1.0 · [Verification scope](#verification-scope)** — On Windows, the user installations of Codex and Claude Code each retried once and finished successfully. Automated tests passed on Windows (23), macOS (22) and Ubuntu (22).
+**v1.1.1 · [Verification scope](#verification-scope)** — All 36 automated tests passed locally on Windows. This patch fixes long journals, cancellation, retry limits, Windows paths and recovery after a failed installation.
 
 ```text
 Explicit request → define checks → run checks → record results → Stop
@@ -15,6 +15,8 @@ Explicit request → define checks → run checks → record results → Stop
 
 **What “verified” means** — the latest recorded round covers every required check. The hook trusts that record. It cannot prove a test ran or that a deployment succeeded. A loop can also end without passing.
 
+**Before installing** — These steps are for standalone Python installations. If another tool already routes events to the Python hook, avoid registering it twice. Finish active tasks before updating and restart both clients afterwards.
+
 ## Install
 
 Use **Python 3.12 or newer** and Git. The installer has no third-party dependencies. Review [install.py](install.py), [the gate](scripts/stop_gate.py) and the proposed changes first. Use a trusted checkout **outside** the skill folders and your working project. The installer copies files and merges settings without granting trust.
@@ -22,8 +24,8 @@ Use **Python 3.12 or newer** and Git. The installer has no third-party dependenc
 ### Windows · PowerShell
 
 ```powershell
-git clone https://github.com/papas-j1/ralph-loop-verified.git
-cd ralph-loop-verified
+git clone https://github.com/papas-j1/ralph-loop-python.git
+cd ralph-loop-python
 python -I -S -B install.py --dry-run
 python -I -S -B install.py
 ```
@@ -31,8 +33,8 @@ python -I -S -B install.py
 ### macOS and Linux · terminal
 
 ```sh
-git clone https://github.com/papas-j1/ralph-loop-verified.git
-cd ralph-loop-verified
+git clone https://github.com/papas-j1/ralph-loop-python.git
+cd ralph-loop-python
 python3 -I -S -B install.py --dry-run
 python3 -I -S -B install.py
 ```
@@ -69,7 +71,7 @@ PowerShell can interpret a quoted Python executable at the start of a hook comma
 
 For drive-letter paths containing only ASCII letters, digits, dots, underscores, hyphens and path separators after the drive prefix, the installer leaves the Python executable unquoted. The [script path stays quoted](examples/codex-hooks.json). Migration accepts exact matches for managed commands and refuses duplicates or local edits.
 
-**Path limitation** — Python executable paths containing spaces or non-ASCII characters remain quoted. PowerShell execution with those paths is unverified. Use an interpreter path matching the format above.
+**Spaces and Korean characters** — When necessary, the installer uses Windows `cmd.exe /d /c call` to launch a quoted Python executable. Tests covered spaces, Korean characters and spaces with parentheses in PowerShell and Command Prompt. New commands reject shell-sensitive characters such as `&`, `%`, `!` and `$`. Choose a simple drive path if a path is rejected.
 
 ## Use in a local session
 
@@ -91,13 +93,27 @@ Open the **local** Code session in the same project. Review any project trust pr
 /ralph-loop-verified Fix the parser tests. Verify the parser and the full suite. Limit to 6 rounds. Do not publish or deploy.
 ```
 
-**Optional session-only plugin.** If you skipped the Claude installer and have Python 3.12+ as `python` on PATH, launch `claude --plugin-dir "/absolute/path/to/ralph-loop-verified"` from the project and invoke `/codex-ralph:ralph-loop`. Do not combine the plugin and the installed Claude hooks. Anthropic's `/ralph-loop` is a separate plugin.
+**Optional session-only plugin.** If you skipped the Claude installer and have Python 3.12+ as `python` on PATH, launch `claude --plugin-dir "/absolute/path/to/ralph-loop-python"` from the project and invoke `/codex-ralph:ralph-loop`. Do not combine the plugin and the installed Claude hooks. Anthropic's `/ralph-loop` is a separate plugin.
 
 Codex uses `CODEX_THREAD_ID` or `CODEX_SESSION_ID` and expects `turn_id`. Claude Code uses `CLAUDE_CODE_SESSION_ID`, optional `prompt_id` and a Stop response with `additionalContext`. Both use a local task journal. No jq or completion phrase is required.
 
 ## Verification scope
 
-### Live Windows desktop sessions
+### v1.1.1 changes and tests
+
+Windows · Python 3.12.10 · [36 automated tests](tests) passed, zero failures and zero skips. The local run used temporary profiles and simulated sessions. It did not include live desktop chats or runs on macOS or Linux. See [workflow runs](https://github.com/papas-j1/ralph-loop-python/actions/workflows/tests.yml) for results by platform and commit.
+
+| Fix | Verified behavior |
+| --- | --- |
+| Long journals | A task with 80 check IDs of 63 characters completed on round 50. Journals above 512 KiB are rejected. |
+| Cancellation | A busy lock no longer loses an interrupt. Cancellation applies only to the matching activation. |
+| Retry limits | Stop counts and recent failures follow the task across sessions and clients in the same project. Claude Code binds the first prompt again after an explicit resume. |
+| Windows launch | Python paths with spaces or Korean characters delivered Stop input and returned a retry. Tests also covered removal of old commands and protection of edited hooks. |
+| Install recovery | A settings write failure rolls back changes and removes only newly created empty directories. Existing settings and concurrent files survive. |
+
+`.ralph-loop/task-<task>.budget` stores the Stop history. Give each new task its own ID. Keep existing records intact when a task reaches its limit.
+
+### v1.1.0 · Live Windows desktop sessions
 
 In each app, we deliberately left one check pending. The `Stop` hook blocked the first attempt to finish. We recorded the check as passed only after the same conversation received `RALPH_RETRY`.
 
@@ -108,15 +124,15 @@ In each app, we deliberately left one check pending. The `Stop` hook blocked the
 
 **What to check after installation** — A task that already passes can finish without retrying. To check the retry path, look for `RALPH_RETRY` in the same conversation while a check is pending. In these trials, `.ralph-loop/<task>.json` contained one passing round, and the session's `gate-*.state` had `stops` set to 1. Both files ended with `state` set to `verified`.
 
-### Automated tests and installation checks
+### v1.1.0 · Automated tests and installation checks
 
-[GitHub Actions results for installer fix e7e0c15](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648) · [Latest runs](https://github.com/papas-j1/ralph-loop-verified/actions/workflows/tests.yml)
+[GitHub Actions results for installer fix e7e0c15](https://github.com/papas-j1/ralph-loop-python/actions/runs/50504353648) · [Latest runs](https://github.com/papas-j1/ralph-loop-python/actions/workflows/tests.yml)
 
 | Runner | Python | Passed | Skipped |
 | --- | --- | --- | --- |
-| Windows | 3.12 | [23](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648/job/155834426559) | None |
-| macOS | 3.12 | [22](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648/job/155834427042) | 1 Windows-only test |
-| Linux · Ubuntu | 3.12 | [22](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648/job/155834426979) | 1 Windows-only test |
+| Windows | 3.12 | [23](https://github.com/papas-j1/ralph-loop-python/actions/runs/50504353648/job/155834426559) | None |
+| macOS | 3.12 | [22](https://github.com/papas-j1/ralph-loop-python/actions/runs/50504353648/job/155834427042) | 1 Windows-only test |
+| Linux · Ubuntu | 3.12 | [22](https://github.com/papas-j1/ralph-loop-python/actions/runs/50504353648/job/155834426979) | 1 Windows-only test |
 
 All 22 shared tests passed on each of three operating systems. One additional Windows test brought the total to **67 passing executions**. It ran the hook command through PowerShell and Command Prompt and checked migration of the old command, repeat installation without changes and duplicate rejection. The shared suite used synthetic sessions to check installation, updates, conflict handling, removal, file locking and both Stop protocols. Live app conversations on macOS and Linux were outside the test scope.
 

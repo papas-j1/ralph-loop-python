@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ralph Loop Verified · Python v1.1.1</title><style>*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#182e3c;font:16px/1.7 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}main,header{max-width:1080px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:14px;font-weight:650}main{padding-top:0}a{color:#006863;text-underline-offset:.19em}section,details{padding:clamp(16px,3vw,34px);border:1px solid #d8e1e3;background:white;margin-bottom:14px;border-radius:18px}h1{font-size:clamp(1.8rem,4vw,2.65rem);letter-spacing:-.04em;line-height:1.2;margin:0}summary{cursor:pointer;font-size:1.25rem;font-weight:710;line-height:1.45;color:#104c52}summary::marker{color:#148779}h3{margin-top:1.6rem}pre{padding:16px;background:#102f3e;color:#cff9e6;overflow:auto;border-radius:10px}code{font-family:Consolas,monospace;font-size:.93em}p code,td code,li code{background:#e7f3f2;border-radius:4px;padding:.1em .22em}table{border-collapse:collapse;width:100%;font-size:.95em}.tbl{overflow:auto}td,th{vertical-align:top;text-align:left;padding:10px;border-bottom:1px solid #d8e1e3}th{background:#e7f3f2}nav{display:flex;flex-wrap:wrap;gap:.5em 1em;margin-bottom:16px}nav a{text-decoration:none;font-size:.95em}details:target{border-color:#148779}details[open] summary{padding-bottom:12px;border-bottom:1px solid #d8e1e3}ol,ul{padding-left:1.45em}header span{color:#006863;font-size:14px;letter-spacing:.06em}@media(max-width:650px){main,header{padding:12px}header{flex-wrap:wrap}table{min-width:500px}body{font-size:15px}}@media(prefers-reduced-motion:no-preference){details[open] article{animation:appear .18s ease-out}@keyframes appear{from{opacity:.3;transform:translateY(-4px)}}}@media print{details,section{border:0;padding:0}nav,header{display:none}.tbl,pre{overflow:visible;white-space:pre-wrap}table{min-width:0}body,pre{background:white;color:black;font-size:10pt}}</style></head>
+<body><header><span>PYTHON / v1.1.1</span><a href="README.ko.html">한국어</a><a href="README.md">Source</a></header>
+<main><section><h1>Ralph Loop Verified</h1>
+<p><a href="README.ko.html">한국어</a> · <a href="SKILL.md">Skill</a> · <a href="tests">Tests</a> · <a href="LICENSE">License</a></p>
+<p>A Windows, macOS and Linux skill for running bounded verification loops in <strong>OpenAI Codex</strong> and <strong>Claude Code</strong>. The agent records which checks passed. If work is still pending when it tries to stop, the hook sends the missing check names back to the same session.</p>
+<p><strong>v1.1.1 · <a href="#verification-scope">Verification scope</a></strong> — All 36 automated tests passed locally on Windows. This patch fixes long journals, cancellation, retry limits, Windows paths and recovery after a failed installation.</p>
+<pre><code class="language-text">Explicit request → define checks → run checks → record results → Stop
+                           ↑                                      │
+                           └── RALPH_RETRY with pending checks ───┤
+                                                                  └── release
+</code></pre>
+<p><strong>What “verified” means</strong> — the latest recorded round covers every required check. The hook trusts that record. It cannot prove a test ran or that a deployment succeeded. A loop can also end without passing.</p>
+<p><strong>Before installing</strong> — These steps are for standalone Python installations. If another tool already routes events to the Python hook, avoid registering it twice. Finish active tasks before updating and restart both clients afterwards.</p>
+</section><nav><a href="#install">Install</a><a href="#use-in-a-local-session">Use in a local session</a><a href="#verification-scope">Verification scope</a><a href="#limits-and-cancellation">Limits and cancellation</a><a href="#local-data-and-testing">Local data and testing</a><a href="#origins-and-license">Origins and license</a></nav><details id="install" open><summary>Install</summary><article><p>Use <strong>Python 3.12 or newer</strong> and Git. The installer has no third-party dependencies. Review <a href="install.py">install.py</a>, <a href="scripts/stop_gate.py">the gate</a> and the proposed changes first. Use a trusted checkout <strong>outside</strong> the skill folders and your working project. The installer copies files and merges settings without granting trust.</p>
+<h3>Windows · PowerShell</h3>
+<pre><code class="language-powershell">git clone https://github.com/papas-j1/ralph-loop-python.git
+cd ralph-loop-python
+python -I -S -B install.py --dry-run
+python -I -S -B install.py
+</code></pre>
+<h3>macOS and Linux · terminal</h3>
+<pre><code class="language-sh">git clone https://github.com/papas-j1/ralph-loop-python.git
+cd ralph-loop-python
+python3 -I -S -B install.py --dry-run
+python3 -I -S -B install.py
+</code></pre>
+<p>The default installs for <strong>both clients</strong> in your user profile. Pick <strong>one scope per client</strong>. These alternatives use <code>python</code> for brevity. Substitute <code>python3</code> on macOS and Linux.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Goal</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Codex only</td>
+<td><code>python -I -S -B install.py --target codex</code></td>
+</tr>
+<tr>
+<td>Claude Code only</td>
+<td><code>python -I -S -B install.py --target claude</code></td>
+</tr>
+<tr>
+<td>One existing project</td>
+<td><code>python -I -S -B install.py --project &quot;/absolute/path/to/project&quot;</code></td>
+</tr>
+<tr>
+<td>Update</td>
+<td>Run <code>git pull --ff-only</code> here, then repeat the original install command</td>
+</tr>
+<tr>
+<td>Remove</td>
+<td><code>python -I -S -B install.py uninstall</code> with the original target and scope</td>
+</tr>
+</tbody>
+</table></div>
+<p>Use <code>--dry-run</code> with any action. Close active loops first. Keep the Python interpreter at its installed location. The installer records its absolute path. On a fresh machine, install there instead of copying generated settings.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Client</th>
+<th>Default user files</th>
+<th>Project files</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Codex</td>
+<td><code>~/.codex/skills/ralph-loop</code>, <code>~/.codex/hooks.json</code></td>
+<td><code>.agents/skills/ralph-loop</code>, <code>.codex/hooks.json</code></td>
+</tr>
+<tr>
+<td>Claude Code</td>
+<td><code>~/.claude/skills/ralph-loop-verified</code>, <code>~/.claude/settings.json</code></td>
+<td><code>.claude/skills/ralph-loop-verified</code>, <code>.claude/settings.json</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Custom user roots follow <code>CODEX_HOME</code> and <code>CLAUDE_CONFIG_DIR</code>. The installer preserves unrelated entries in standard JSON. Before replacing existing files it saves private backups in <code>~/.ralph-loop-verified/backups/</code>. <strong>Backups can contain sensitive settings.</strong> Keep them private. Review version control changes in project mode, especially absolute paths and installation metadata.</p>
+<p><strong>Existing manual install?</strong> The installer stops on an unmanaged destination, conflicting gate or local edits. Keep that setup until you have backed it up. For a previous Git clone, move it out of the skill directory and remove only its old Ralph hook entries before adopting the installer. If Codex already works, you can install only the Claude target.</p>
+<h3>Update Codex hooks on Windows</h3>
+<p>PowerShell can interpret a quoted Python executable at the start of a hook command as a string. With the earlier installer, a loop could appear active but end at the first response.</p>
+<ol>
+<li>Finish any active loops, then run <code>git pull --ff-only</code> in the cloned repository.</li>
+<li>Preview the original installation command with <code>--dry-run</code>, then run it without <code>--dry-run</code>. Keep the original <code>--target</code> and <code>--project</code> options.</li>
+<li>In Codex <strong>Settings → Hooks</strong> or the terminal's built-in <code>/hooks</code> command, review the <code>Stop</code>, <code>Interrupt</code> and <code>SessionStart</code> entries that run <code>stop_gate.py</code>. Codex skips a <code>modified</code> hook until you trust it again. Verify the paths and commands before approving them. Check that all three are enabled and <code>trusted</code>.</li>
+<li>Start a <strong>new local conversation</strong>, invoke the skill and check the <a href="#verification-scope">retry evidence</a>. The installer leaves trust decisions to you.</li>
+</ol>
+<p>For drive-letter paths containing only ASCII letters, digits, dots, underscores, hyphens and path separators after the drive prefix, the installer leaves the Python executable unquoted. The <a href="examples/codex-hooks.json">script path stays quoted</a>. Migration accepts exact matches for managed commands and refuses duplicates or local edits.</p>
+<p><strong>Spaces and Korean characters</strong> — When necessary, the installer uses Windows <code>cmd.exe /d /c call</code> to launch a quoted Python executable. Tests covered spaces, Korean characters and spaces with parentheses in PowerShell and Command Prompt. New commands reject shell-sensitive characters such as <code>&amp;</code>, <code>%</code>, <code>!</code> and <code>$</code>. Choose a simple drive path if a path is rejected.</p>
+</article></details>
+<details id="use-in-a-local-session" ><summary>Use in a local session</summary><article><p>Start a fresh session in your trusted working project. Check that the skill and its hooks have loaded. Installing the files does not start a loop. Only request a loop for a specific bounded task.</p>
+<h3>Codex · desktop and terminal</h3>
+<p>Review and trust the exact definitions for <code>Stop</code>, <code>Interrupt</code> and <code>SessionStart</code>. In the desktop app use <strong>Settings → Hooks</strong> when available. In the terminal use the built-in <code>/hooks</code> command. Select the installed skill from the picker if the name is qualified. <a href="https://developers.openai.com/codex/hooks/">Codex hooks guide</a></p>
+<pre><code class="language-text">$ralph-loop Fix the parser tests. Verify the parser and the full suite. Limit to 6 rounds. Do not publish or deploy.
+</code></pre>
+<h3>Claude Code · desktop Code tab and terminal</h3>
+<p>Open the <strong>local</strong> Code session in the same project. Review any project trust prompt and check the installed hooks. Select the exact skill name before pressing Enter. <a href="https://code.claude.com/docs/en/desktop">Desktop settings</a> · <a href="https://code.claude.com/docs/en/hooks#stop">Stop hooks</a></p>
+<pre><code class="language-text">/ralph-loop-verified Fix the parser tests. Verify the parser and the full suite. Limit to 6 rounds. Do not publish or deploy.
+</code></pre>
+<p><strong>Optional session-only plugin.</strong> If you skipped the Claude installer and have Python 3.12+ as <code>python</code> on PATH, launch <code>claude --plugin-dir &quot;/absolute/path/to/ralph-loop-python&quot;</code> from the project and invoke <code>/codex-ralph:ralph-loop</code>. Do not combine the plugin and the installed Claude hooks. Anthropic's <code>/ralph-loop</code> is a separate plugin.</p>
+<p>Codex uses <code>CODEX_THREAD_ID</code> or <code>CODEX_SESSION_ID</code> and expects <code>turn_id</code>. Claude Code uses <code>CLAUDE_CODE_SESSION_ID</code>, optional <code>prompt_id</code> and a Stop response with <code>additionalContext</code>. Both use a local task journal. No jq or completion phrase is required.</p>
+</article></details>
+<details id="verification-scope" ><summary>Verification scope</summary><article><h3>v1.1.1 changes and tests</h3>
+<p>Windows · Python 3.12.10 · <a href="tests">36 automated tests</a> passed, zero failures and zero skips. The local run used temporary profiles and simulated sessions. It did not include live desktop chats or runs on macOS or Linux. See <a href="https://github.com/papas-j1/ralph-loop-python/actions/workflows/tests.yml">workflow runs</a> for results by platform and commit.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Fix</th>
+<th>Verified behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Long journals</td>
+<td>A task with 80 check IDs of 63 characters completed on round 50. Journals above 512 KiB are rejected.</td>
+</tr>
+<tr>
+<td>Cancellation</td>
+<td>A busy lock no longer loses an interrupt. Cancellation applies only to the matching activation.</td>
+</tr>
+<tr>
+<td>Retry limits</td>
+<td>Stop counts and recent failures follow the task across sessions and clients in the same project. Claude Code binds the first prompt again after an explicit resume.</td>
+</tr>
+<tr>
+<td>Windows launch</td>
+<td>Python paths with spaces or Korean characters delivered Stop input and returned a retry. Tests also covered removal of old commands and protection of edited hooks.</td>
+</tr>
+<tr>
+<td>Install recovery</td>
+<td>A settings write failure rolls back changes and removes only newly created empty directories. Existing settings and concurrent files survive.</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>.ralph-loop/task-&lt;task&gt;.budget</code> stores the Stop history. Give each new task its own ID. Keep existing records intact when a task reaches its limit.</p>
+<h3>v1.1.0 · Live Windows desktop sessions</h3>
+<p>In each app, we deliberately left one check pending. The <code>Stop</code> hook blocked the first attempt to finish. We recorded the check as passed only after the same conversation received <code>RALPH_RETRY</code>.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>App</th>
+<th>Installation tested</th>
+<th>Observed result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Codex desktop 26.1215.4371.0</td>
+<td>User installation tested in a fresh conversation after correcting Python path quoting and reviewing hook trust.</td>
+<td>One retry, then <code>verified</code> in both the journal and the gate</td>
+</tr>
+<tr>
+<td>Claude Desktop 19.39161.4.0 · Code tab</td>
+<td>User installation invoked with <code>/ralph-loop-verified</code> after removing the project-specific hooks.</td>
+<td>One retry, then <code>verified</code> in both the journal and the gate</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>What to check after installation</strong> — A task that already passes can finish without retrying. To check the retry path, look for <code>RALPH_RETRY</code> in the same conversation while a check is pending. In these trials, <code>.ralph-loop/&lt;task&gt;.json</code> contained one passing round, and the session's <code>gate-*.state</code> had <code>stops</code> set to 1. Both files ended with <code>state</code> set to <code>verified</code>.</p>
+<h3>v1.1.0 · Automated tests and installation checks</h3>
+<p><a href="https://github.com/papas-j1/ralph-loop-python/actions/runs/50504353648">GitHub Actions results for installer fix e7e0c15</a> · <a href="https://github.com/papas-j1/ralph-loop-python/actions/workflows/tests.yml">Latest runs</a></p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Runner</th>
+<th>Python</th>
+<th>Passed</th>
+<th>Skipped</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td>3.12</td>
+<td><a href="https://github.com/papas-j1/ralph-loop-python/actions/runs/50504353648/job/155834426559">23</a></td>
+<td>None</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>3.12</td>
+<td><a href="https://github.com/papas-j1/ralph-loop-python/actions/runs/50504353648/job/155834427042">22</a></td>
+<td>1 Windows-only test</td>
+</tr>
+<tr>
+<td>Linux · Ubuntu</td>
+<td>3.12</td>
+<td><a href="https://github.com/papas-j1/ralph-loop-python/actions/runs/50504353648/job/155834426979">22</a></td>
+<td>1 Windows-only test</td>
+</tr>
+</tbody>
+</table></div>
+<p>All 22 shared tests passed on each of three operating systems. One additional Windows test brought the total to <strong>67 passing executions</strong>. It ran the hook command through PowerShell and Command Prompt and checked migration of the old command, repeat installation without changes and duplicate rejection. The shared suite used synthetic sessions to check installation, updates, conflict handling, removal, file locking and both Stop protocols. Live app conversations on macOS and Linux were outside the test scope.</p>
+<ul>
+<li><strong>Windows installer</strong> — From a fresh public clone in a temporary user profile, we previewed the changes, installed both clients, confirmed that reinstalling made no changes, then removed the installation twice to check repeatability.</li>
+<li><strong>Claude Code on Windows with mock responses</strong> — The project installation with the bundled 2.1.353 engine and the session-only plugin with terminal version 2.1.337 each completed two retries before stopping.</li>
+</ul>
+<p>These tests cover local retries and termination. They do not establish cloud behavior or a model's ability to fix arbitrary failures.</p>
+</article></details>
+<details id="limits-and-cancellation" ><summary>Limits and cancellation</summary><article><div class="tbl"><table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No matching activation</td>
+<td>Allow the response to end</td>
+</tr>
+<tr>
+<td>Pending checks within budget</td>
+<td>Ask the same session to continue</td>
+</tr>
+<tr>
+<td>All checks recorded as passing</td>
+<td>Release as verified</td>
+</tr>
+<tr>
+<td>Three identical consecutive pending sets</td>
+<td>Stop as stalled</td>
+</tr>
+<tr>
+<td>Round or stop limit reached</td>
+<td>Stop as exhausted. The default is 20 and the maximum is 50</td>
+</tr>
+<tr>
+<td>Cancelled, blocked, expired, invalid or changed state</td>
+<td>Release without claiming success</td>
+</tr>
+</tbody>
+</table></div>
+<p>One activation lasts at most four hours. Recorded rounds and Stop attempts have separate counters. A client may end a turn earlier. If a decision or approval is needed, stop the loop first. Repeated model calls may consume usage.</p>
+<p>Ask the agent to cancel or run these commands <strong>inside the initiating session</strong>, in the original project directory. The example uses a default Codex user installation on Windows. For Claude Code set the gate path to <code>$HOME/.claude/skills/ralph-loop-verified/scripts/stop_gate.py</code>. For project installs use the corresponding project skill path. On macOS and Linux use the same commands with <code>gate=&quot;...&quot;</code> and <code>python3</code>. Run the last command only to cancel.</p>
+<pre><code class="language-powershell">$gate = &quot;$HOME/.codex/skills/ralph-loop/scripts/stop_gate.py&quot;
+python -I -S -B &quot;$gate&quot; status
+python -I -S -B &quot;$gate&quot; cancel
+</code></pre>
+<p>When both clients' environment variables are present, append <code>--host codex</code> or <code>--host claude</code>. Never invent a session ID. An active status confirms local state only.</p>
+</article></details>
+<details id="local-data-and-testing" ><summary>Local data and testing</summary><article><ul>
+<li>Exclude <code>.ralph-loop/</code> from version control <strong>in each working project</strong>. It contains local paths, request identifiers and check history. Use distinct task IDs across clients, a single writer per task and up to 80 unique check names. Do not put secrets or user messages in these identifiers.</li>
+<li>Use trusted working directories. The hook reads local files and does not authenticate journals. Missing or broken hooks can allow an early stop. Review the evidence before accepting work.</li>
+<li>From the skill directory, run the offline regression suite. It uses temporary directories and synthetic sessions. No model account is needed. The optional second command validates the plugin manifest.</li>
+</ul>
+<pre><code class="language-powershell">python -I -S -B -m unittest discover -s tests -v
+claude plugin validate . --strict
+</code></pre>
+</article></details>
+<details id="origins-and-license" ><summary>Origins and license</summary><article><p>Inspired by <a href="https://ghuntley.com/ralph/">Geoffrey Huntley's Ralph technique</a> and <a href="https://github.com/anthropics/claude-plugins-official/tree/main/plugins/ralph-loop">Anthropic's Ralph Loop plugin for Claude Code</a> (v1.0.1, <a href="https://github.com/anthropics/claude-plugins-official/blob/main/plugins/ralph-loop/LICENSE">Apache-2.0</a>). This implementation adds a Python check journal, per-client session handling and bounded retries.</p>
+<p>Maintained by <a href="https://github.com/papas-j1">papas-j1</a> with assistance from OpenAI Codex. This community project is not affiliated with or endorsed by Anthropic or OpenAI.</p>
+<p>Distributed under the <a href="LICENSE">Apache License, Version 2.0</a>. See <a href="NOTICE">NOTICE</a> for attribution.</p>
+</article></details>
+</main><script>const all=[...document.querySelectorAll('details')];function follow(){const d=document.getElementById(decodeURIComponent(location.hash.slice(1)));if(d&&d.open===false){d.open=true;d.scrollIntoView()}}addEventListener('hashchange',follow);follow();let prev=[];addEventListener('beforeprint',()=>{prev=all.map(d=>d.open);all.forEach(d=>d.open=true)});addEventListener('afterprint',()=>all.forEach((d,i)=>d.open=prev[i]));</script></body></html>

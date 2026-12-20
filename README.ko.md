@@ -4,7 +4,7 @@
 
 Windows·macOS·Linux용 **OpenAI Codex와 Claude Code**에서 같은 방식으로 작업 결과를 검사하는 스킬입니다. 에이전트가 통과한 검사 항목을 기록합니다. 응답을 종료할 때 미통과 항목이 남아 있으면 종료 훅이 같은 세션에 재시도를 요청합니다.
 
-**v1.1.0 · [검증 범위](#검증-범위)** — Windows에서 Codex와 Claude Code의 사용자 설치본이 각각 한 번 재시도한 뒤 정상 종료했습니다. Windows 자동 시험 23건, macOS와 Ubuntu 각 22건이 통과했습니다.
+**v1.1.1 · [검증 범위](#검증-범위)** — Windows에서 자동 시험 36건을 모두 통과했습니다. 긴 작업 기록, 중단 처리, 반복 한도, Windows 경로, 설치 실패 복구를 개선했습니다.
 
 ```text
 명시적 요청 → 검사 항목 정의 → 실행 → 결과 기록 → 종료 시도
@@ -15,6 +15,8 @@ Windows·macOS·Linux용 **OpenAI Codex와 Claude Code**에서 같은 방식으�
 
 **verified의 의미**는 마지막 회차에 모든 검사가 통과로 기록됐다는 것입니다. 훅은 기록을 신뢰합니다. 시험을 실제로 실행했는지, 배포가 성공했는지는 별도로 확인해야 합니다. 미완료 상태에서도 반복이 끝날 수 있습니다.
 
+**설치 전 확인** — 이 절차는 Python 단독 설치용입니다. 다른 도구가 이미 Python 훅을 호출하는 경우 중복 등록하지 마세요. 진행 중인 작업을 마친 뒤 갱신하고 두 앱을 다시 시작하세요.
+
 ## 자동 설치
 
 **Python 3.12 이상**과 Git이 필요합니다. 외부 Python 패키지를 설치할 필요는 없습니다. [설치 도구](install.py)와 [종료 훅](scripts/stop_gate.py), 변경 예정 경로를 먼저 확인하세요. 스킬 설치 위치와 작업할 프로젝트 바깥에 저장소를 복제합니다. 설치 도구는 파일을 복사하고 기존 설정에 훅을 추가합니다. 훅의 신뢰 여부는 사용자가 결정합니다.
@@ -22,8 +24,8 @@ Windows·macOS·Linux용 **OpenAI Codex와 Claude Code**에서 같은 방식으�
 ### Windows · PowerShell
 
 ```powershell
-git clone https://github.com/papas-j1/ralph-loop-verified.git
-cd ralph-loop-verified
+git clone https://github.com/papas-j1/ralph-loop-python.git
+cd ralph-loop-python
 python -I -S -B install.py --dry-run
 python -I -S -B install.py
 ```
@@ -31,8 +33,8 @@ python -I -S -B install.py
 ### macOS와 Linux · 터미널
 
 ```sh
-git clone https://github.com/papas-j1/ralph-loop-verified.git
-cd ralph-loop-verified
+git clone https://github.com/papas-j1/ralph-loop-python.git
+cd ralph-loop-python
 python3 -I -S -B install.py --dry-run
 python3 -I -S -B install.py
 ```
@@ -69,7 +71,7 @@ python3 -I -S -B install.py
 
 수정된 설치 도구는 드라이브 문자로 시작하고 영문자·숫자·점·밑줄·하이픈·경로 구분자만 쓰는 Python 경로에서 실행 파일의 따옴표를 제거합니다. [스크립트 경로의 따옴표](examples/codex-hooks.json)는 유지합니다. 기존 자동 설치 명령과 정확히 일치하는 항목만 이관하며, 중복되거나 직접 편집한 훅은 덮어쓰지 않습니다.
 
-**경로 제한** — Python 실행 파일 경로에 공백이나 한글이 있으면 따옴표가 유지됩니다. 이 경로에서 PowerShell 실행은 검증되지 않았습니다. 위 형식에 맞는 Python 경로를 권장합니다.
+**공백·한글 경로** — 설치 도구가 필요한 경우 Windows의 `cmd.exe /d /c call`로 따옴표 안의 Python을 실행합니다. 공백, 한글, 공백과 괄호를 포함한 경로를 PowerShell과 명령 프롬프트에서 시험했습니다. 셸이 해석하는 `&`, `%`, `!`, `$` 등의 문자가 포함된 경로는 새로 등록하지 않습니다. 설치가 거부되면 단순한 드라이브 경로를 사용하세요.
 
 ## 로컬 세션에서 사용하기
 
@@ -91,13 +93,27 @@ $ralph-loop 실패하는 파서 시험을 수정하고 파서 시험과 전체 �
 /ralph-loop-verified 실패하는 파서 시험을 수정하고 파서 시험과 전체 시험을 검증하세요. 최대 6회로 제한합니다. 게시와 배포는 제외합니다.
 ```
 
-**한 세션에만 적용하려면** Claude Code용 자동 설치를 생략하고 실행 경로에서 `python`이 Python 3.12 이상인지 확인하세요. 작업 프로젝트에서 `claude --plugin-dir "복제한 ralph-loop-verified 폴더의 절대 경로"`로 시작하고 `/codex-ralph:ralph-loop`를 호출합니다. 자동 설치한 Claude 훅과 플러그인을 동시에 사용하지 마세요. Anthropic의 `/ralph-loop`는 별도 플러그인입니다.
+**한 세션에만 적용하려면** Claude Code용 자동 설치를 생략하고 실행 경로에서 `python`이 Python 3.12 이상인지 확인하세요. 작업 프로젝트에서 `claude --plugin-dir "복제한 ralph-loop-python 폴더의 절대 경로"`로 시작하고 `/codex-ralph:ralph-loop`를 호출합니다. 자동 설치한 Claude 훅과 플러그인을 동시에 사용하지 마세요. Anthropic의 `/ralph-loop`는 별도 플러그인입니다.
 
 Codex는 `CODEX_THREAD_ID` 또는 `CODEX_SESSION_ID`와 `turn_id`를 사용합니다. Claude Code는 `CLAUDE_CODE_SESSION_ID`와 제공된 `prompt_id`로 요청을 구분합니다. Stop 훅은 `additionalContext`로 재시도를 요청합니다. 두 도구 모두 로컬 검사 기록을 사용하며 jq와 완료 문구가 필요하지 않습니다.
 
 ## 검증 범위
 
-### Windows 데스크톱 실사용 시험
+### v1.1.1 변경 사항과 검증
+
+Windows · Python 3.12.10 · [자동 시험 36건](tests) 통과 · 실패 0건 · 건너뜀 0건. 임시 사용자 폴더와 모의 세션을 사용했습니다. 이번 로컬 시험에는 실제 데스크톱 대화와 macOS·Linux 실행이 포함되지 않았습니다. [버전별 자동 시험 기록](https://github.com/papas-j1/ralph-loop-python/actions/workflows/tests.yml)에서 운영체제별 결과를 확인하세요.
+
+| 수정 항목 | 확인한 동작 |
+| --- | --- |
+| 긴 기록 | 63자 검사 이름 80개로 50회차까지 읽고 완료했습니다. 512 KiB를 초과하는 기록은 거부합니다. |
+| 중단 | 파일이 잠겨도 해당 활성화의 취소 요청을 남깁니다. 다음 작업에는 적용하지 않습니다. |
+| 반복 한도 | 같은 프로젝트의 같은 작업은 세션이나 도구를 바꿔도 종료 횟수와 최근 실패 이력을 유지합니다. Claude Code는 명시적으로 재개한 작업의 첫 요청을 새로 연결합니다. |
+| Windows 실행 | 한글·공백 경로에서 훅에 입력이 전달되고 재시도 요청이 반환됐습니다. 구버전 설치본 제거와 수정된 훅 보호도 확인했습니다. |
+| 설치 복구 | 설정 저장 실패 시 변경을 되돌리고 새로 만든 빈 폴더만 정리합니다. 기존 설정과 다른 작업의 파일을 보존합니다. |
+
+`.ralph-loop/task-<작업>.budget`에는 종료 시도 이력이 남습니다. 새 작업에는 새 이름을 사용하세요. 한도에 도달한 작업을 다시 실행하려고 기록을 지우지 마세요.
+
+### v1.1.0 · Windows 데스크톱 실사용 시험
 
 두 앱의 로컬 대화에서 검사 항목 하나를 의도적으로 미완료 상태로 두었습니다. 첫 응답이 끝나려 할 때 `Stop` 훅이 종료를 차단했습니다. 같은 대화에서 `RALPH_RETRY`를 받은 뒤에만 통과를 기록했습니다.
 
@@ -108,15 +124,15 @@ Codex는 `CODEX_THREAD_ID` 또는 `CODEX_SESSION_ID`와 `turn_id`를 사용합�
 
 **설치 후 확인 방법** — 이미 검사를 통과한 작업은 재시도 없이 끝날 수 있습니다. 재시도 동작을 확인하려면 미통과 항목이 남았을 때 같은 대화에서 `RALPH_RETRY`가 발생했는지 확인하세요. 이번 시험에서는 `.ralph-loop/<작업>.json`에 통과 기록 한 건이 남았고, 해당 세션의 `gate-*.state`에서 `stops`가 1이었습니다. 두 파일의 최종 `state`는 모두 `verified`였습니다.
 
-### 자동 시험과 설치 확인
+### v1.1.0 · 자동 시험과 설치 확인
 
-[설치 도구 수정본 e7e0c15의 GitHub Actions 결과](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648) · [최근 실행 기록](https://github.com/papas-j1/ralph-loop-verified/actions/workflows/tests.yml)
+[설치 도구 수정본 e7e0c15의 GitHub Actions 결과](https://github.com/papas-j1/ralph-loop-python/actions/runs/50504353648) · [최근 실행 기록](https://github.com/papas-j1/ralph-loop-python/actions/workflows/tests.yml)
 
 | 실행 환경 | Python | 통과 | 제외 |
 | --- | --- | --- | --- |
-| Windows | 3.12 | [23건](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648/job/155834426559) | 없음 |
-| macOS | 3.12 | [22건](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648/job/155834427042) | Windows 전용 1건 |
-| Linux · Ubuntu | 3.12 | [22건](https://github.com/papas-j1/ralph-loop-verified/actions/runs/50504353648/job/155834426979) | Windows 전용 1건 |
+| Windows | 3.12 | [23건](https://github.com/papas-j1/ralph-loop-python/actions/runs/50504353648/job/155834426559) | 없음 |
+| macOS | 3.12 | [22건](https://github.com/papas-j1/ralph-loop-python/actions/runs/50504353648/job/155834427042) | Windows 전용 1건 |
+| Linux · Ubuntu | 3.12 | [22건](https://github.com/papas-j1/ralph-loop-python/actions/runs/50504353648/job/155834426979) | Windows 전용 1건 |
 
 공통 시험 22건을 세 운영체제에서 실행하고 Windows 전용 시험 1건을 추가해 **총 67건이 통과**했습니다. Windows 전용 시험은 PowerShell과 명령 프롬프트에서 훅 명령을 실행하고 기존 명령의 이관, 재설치 시 변경 없음, 중복 등록 거부를 확인했습니다. 공통 시험은 모의 세션으로 설치·갱신·충돌 처리·제거, 파일 잠금과 두 도구의 종료 처리를 검사했습니다. macOS와 Linux에서 실제 앱 대화는 시험하지 않았습니다.
 

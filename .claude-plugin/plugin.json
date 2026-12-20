@@ -94,7 +94,7 @@
       }
     ]
   },
-  "version": "1.1.0",
+  "version": "1.1.1",
   "network": {
     "hosts": []
   },
@@ -102,6 +102,6 @@
     "name": "papas-j1",
     "url": "https://github.com/papas-j1"
   },
-  "repository": "https://github.com/papas-j1/ralph-loop-verified",
+  "repository": "https://github.com/papas-j1/ralph-loop-python",
   "license": "Apache-2.0"
 }

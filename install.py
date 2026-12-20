@@ -42,20 +42,35 @@ def decode(data):
     return result
 
 
-def hook_groups(client, executable, script, *, legacy=False):
+def hook_groups(client, executable, script, *, windows_format="current"):
     args = ["-I", "-S", "-B", str(script)]
     if client == "claude":
         command = {"command": executable, "args": [*args, "claude-hook"]}
     else:
         if os.name == "nt":
-            # Reject cmd variable expansion and quote nontrivial paths.
+            # Historical formats are for matching managed hooks only. Never
+            # apply the relaxed path rules to a new command.
+            forbidden = '"%!\n\r'
+            if windows_format == "current":
+                forbidden += '$`^&|<>\u201c\u201d\u201e'
             for part in (executable, str(script)):
-                require(not set(part) & set('"%!\n\r'), "Unsupported Windows path.")
-            # PowerShell parses a leading quoted executable as a string expression.
+                require(not set(part) & set(forbidden), "Unsupported Windows path.")
             exe = Path(executable).as_posix()
-            if legacy or not re.fullmatch(r"[A-Za-z]:/[A-Za-z0-9._/-]+", exe):
-                exe = f'"{exe}"'
-            value = f'{exe} -I -S -B "{script.as_posix()}" hook'
+            simple = r"[A-Za-z]:/[A-Za-z0-9._/-]+"
+            if windows_format != "current" or re.fullmatch(simple, exe):
+                # Keep existing commands stable and recognize the old quoted form.
+                if windows_format == "quoted" or not re.fullmatch(simple, exe):
+                    exe = f'"{exe}"'
+                value = f'{exe} -I -S -B "{script.as_posix()}" hook'
+            else:
+                # PowerShell treats a leading quoted path as a string. CALL accepts
+                # a quoted executable, preserves stdin and needs native separators.
+                cmd = Path(os.environ.get("SystemRoot", "")) / "System32/cmd.exe"
+                require(re.fullmatch(simple, cmd.as_posix()) and cmd.is_file(),
+                        "Expected a simple absolute path to the Windows command processor.")
+                # PowerShell drops quotes around whitespace-free native arguments.
+                require("(" not in exe or " " in exe, "Unsupported Windows executable path.")
+                value = f'{cmd} /d /c call "{Path(executable)}" -I -S -B "{script}" hook'
         else:
             value = shlex.join([executable, *args, "hook"])
         command = {"command": value}
@@ -90,10 +105,20 @@ def merge_config(client, config, raw, skill, previous, remove):
     hooks = data.setdefault("hooks", {})
     require(isinstance(hooks, dict), f"Unexpected hooks in {config}")
     gate = skill / "scripts/stop_gate.py"
-    old = hook_groups(client, previous["python"], gate) if previous else {}
-    legacy = (hook_groups(client, previous["python"], gate, legacy=True)
-              if previous and client == "codex" and os.name == "nt" else old)
-    for event, group in hook_groups(client, sys.executable, gate).items():
+    old = legacy = {}
+    if previous:
+        if client == "codex" and os.name == "nt":
+            legacy = hook_groups(client, previous["python"], gate, windows_format="quoted")
+            try:
+                old = hook_groups(client, previous["python"], gate)
+            except ValueError:
+                # A v1.1.0 path can be removed or migrated even if it is no
+                # longer supported for new installations.
+                old = hook_groups(client, previous["python"], gate, windows_format="1.1.0")
+        else:
+            old = legacy = hook_groups(client, previous["python"], gate)
+    groups = old if remove else hook_groups(client, sys.executable, gate)
+    for event, group in groups.items():
         entries = hooks.setdefault(event, [])
         require(isinstance(entries, list), f"Unexpected {event} in {config}")
         if event in old:
@@ -170,7 +195,6 @@ def write(path, content):
     if content is None:
         path.unlink()
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
         tmp = Path(stream.name)
         try:
@@ -187,10 +211,22 @@ def write(path, content):
         tmp.unlink(missing_ok=True)
 
 
+def create_parents(path, created):
+    missing = []
+    for parent in path.parents:
+        if parent.exists():
+            break
+        missing.append(parent)
+    for parent in reversed(missing):
+        parent.mkdir()  # Do not claim directories created by a concurrent install.
+        created.append(parent)
+
+
 def apply(changes):
     # Never copy a user's settings into a working repository or log their contents.
     backup = None
     done = []
+    created = []
     try:
         for index, (path, (before, after)) in enumerate(changes.items()):
             require(read(path) == before, f"Concurrent edit: {path}")
@@ -201,6 +237,8 @@ def apply(changes):
                     backup = Path(tempfile.mkdtemp(dir=root))
                     print("Private backup:", backup)
                 write(backup / f"{index:02}-{path.name}", before)
+            if after is not None:
+                create_parents(path, created)
             write(path, after)
             done.append(path)
     except Exception:
@@ -208,6 +246,11 @@ def apply(changes):
             before, after = changes[path]
             if read(path) == after:
                 write(path, before)
+        for folder in reversed(created):
+            try:
+                folder.rmdir()  # Leave concurrent files and pre-existing parents alone.
+            except OSError:
+                pass
         raise
 
 
@@ -257,4 +300,7 @@ def main():
 
 
 if __name__ == "__main__":
+    # Redirected Windows output may use an encoding that cannot display the
+    # install path. Escape unrepresentable characters only in the log.
+    sys.stdout.reconfigure(errors="backslashreplace")
     main()

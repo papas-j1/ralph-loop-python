@@ -132,6 +132,92 @@ class InstallerTests(unittest.TestCase):
         self.install("--target", "codex", "--project", self.project, fail=True)
         self.assertEqual(json.loads(cfg.read_bytes()), legacy)
 
+    @unittest.skipUnless(os.name == "nt", "Windows shell launch")
+    def test_windows_quoted_python_and_legacy_update(self):
+        # Use a real isolated interpreter at each path. Verify stdin reaches the
+        # hook, since an empty hook response alone could mask a launch error.
+        env = dict(self.env)
+        env.update({k: os.environ[k] for k in ("COMSPEC", "PATH", "PATHEXT") if k in os.environ})
+        for folder in ("Python env", "파이썬", "한글 (test)"):
+            with self.subTest(folder=folder):
+                venv = self.home / folder
+                subprocess.run([sys.executable, "-I", "-B", "-m", "venv", "--without-pip", venv],
+                               cwd=self.home, env=env, capture_output=True, timeout=30, check=True)
+                exe = venv / "Scripts/python.exe"
+                project = venv / "한글 project"
+                project.mkdir()
+                py = [exe, "-I", "-S", "-B"]
+                cmd = [*py, ROOT / "install.py", "--target", "codex", "--project", project]
+                subprocess.run(cmd, cwd=project, env=env, capture_output=True, timeout=15, check=True)
+                cfg = project / ".codex/hooks.json"
+                current = cfg.read_bytes()
+                old = json.loads(current)
+                scripts = project / ".agents/skills/ralph-loop/scripts"
+                gate = (scripts / "stop_gate.py").as_posix()
+                for groups in old["hooks"].values():
+                    groups[0]["hooks"][0]["command"] = f'"{exe.as_posix()}" -I -S -B "{gate}" hook'
+                cfg.write_text(json.dumps(old), encoding="utf8")
+                self.assertNotEqual(json.loads(current), old)
+                subprocess.run(cmd, cwd=project, env=env, capture_output=True, timeout=15, check=True)
+                self.assertEqual(json.loads(cfg.read_bytes()), json.loads(current))
+                unchanged = subprocess.run(cmd, cwd=project, env=env, capture_output=True,
+                                           timeout=15, check=True)
+                self.assertIn(b"No changes", unchanged.stdout)
+                command = json.loads(current)["hooks"]["Stop"][0]["hooks"][0]["command"]
+                shells = [[shutil.which(name), "-NoProfile", "-NonInteractive", "-Command", command]
+                          for name in ("powershell", "pwsh") if shutil.which(name)]
+                self.assertTrue(shells)
+                shells.extend([f'cmd.exe /D /C "{command}"', command])
+                for i, launch in enumerate(shells):
+                    session = str(uuid.uuid4())
+                    task = f"sample{i}"
+                    local = dict(env, CODEX_THREAD_ID=session)
+                    for args in ([scripts / "rounds.py", task, "init", "--checks", "unit"],
+                                 [scripts / "stop_gate.py", "arm", task]):
+                        subprocess.run([*py, *args], cwd=project, env=local, timeout=10,
+                                       check=True, capture_output=True)
+                    event = dict(hook_event_name="Stop", session_id=session, cwd=str(project),
+                                 turn_id="one", stop_hook_active=False)
+                    result = subprocess.run(launch, cwd=project, env=local, timeout=12,
+                                            input=json.dumps(event).encode(), capture_output=True)
+                    self.assertEqual(result.returncode, 0)
+                    self.assertIn(f"RALPH_RETRY {task} ", json.loads(result.stdout)["reason"])
+                subprocess.run([*cmd, "uninstall"], cwd=project, env=env, capture_output=True,
+                               timeout=15, check=True)
+                self.assertFalse(cfg.exists())
+
+        for char in ("$", "`", "&", "^", "%", "!"):
+            with self.subTest(unsupported=char):
+                project = self.home / ("unsupported" + char)
+                project.mkdir()
+                self.install("--target", "codex", "--project", project, fail=True)
+                self.assertFalse(list(project.iterdir()))
+
+    @unittest.skipUnless(os.name == "nt", "Windows legacy paths")
+    def test_windows_previous_paths_remain_removable(self):
+        self.install("--target", "codex", "--project", self.project)
+        project = self.home / "R&D"
+        self.project.rename(project)
+        cfg = project / ".codex/hooks.json"
+        config = json.loads(cfg.read_bytes())
+        gate = project / ".agents/skills/ralph-loop/scripts/stop_gate.py"
+        exe = Path(sys.executable).as_posix()
+        if not re.fullmatch(r"[A-Za-z]:/[A-Za-z0-9._/-]+", exe):
+            exe = f'"{exe}"'
+        for groups in config["hooks"].values():
+            groups[0]["hooks"][0]["command"] = f'{exe} -I -S -B "{gate.as_posix()}" hook'
+        original = json.dumps(config).encode()
+        config["hooks"]["Stop"][0]["hooks"][0]["command"] += " changed"
+        modified = json.dumps(config).encode()
+        cfg.write_bytes(modified)
+        args = ["uninstall", "--target", "codex", "--project", project]
+        self.install(*args, fail=True)
+        self.assertEqual(cfg.read_bytes(), modified)
+        cfg.write_bytes(original)
+        self.install(*args)
+        self.assertFalse(cfg.exists())
+        self.assertFalse(gate.exists())
+
     def test_invalid_config_stops_both(self):
         self.claude.parent.mkdir()
         for raw in (b"broken", b'{"hooks":null}', b'{"hooks":{},"hooks":{}}'):
