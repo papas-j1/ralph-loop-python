@@ -98,6 +98,101 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(self.control("status")["state"], "cancelled")
         self.assertEqual(self.event(prompt_id="new"), {})
 
+    def test_legacy_history_follows_task_across_hosts(self):
+        # v1.1.0 kept Stop counts only in the per-session gate, not the journal.
+        self.journal("demo", "init", "--checks", "unit", "build")
+        gate = runpy.run_path(str(ROOT / "scripts" / "stop_gate.py"))
+        state = gate["paths"](str(self.cwd), self.session, "codex")
+        legacy = dict(root=str(self.cwd.resolve()), task="demo", turn="old",
+                      state="cancelled", checks=["unit", "build"], limit=20,
+                      stops=1, expires=1, recent=[["build", "unit"]])
+        state.write_text(json.dumps(legacy), encoding="utf8")
+        self.assertEqual(self.control("arm", "demo")["stops"], 1)
+        self.assertIn("2/20", json.dumps(self.event(prompt_id="new")))
+        self.control("cancel")
+        self.assertEqual(self.control("arm", "demo", host="codex")["stops"], 2)
+        self.assertEqual(self.event(host="codex", turn_id="new"), {})
+        self.assertEqual(self.control("status", host="codex")["state"], "stalled")
+
+    def test_legacy_terminal_gate_cannot_be_restarted_elsewhere(self):
+        self.journal("demo", "init", "--checks", "unit", "--limit", "2")
+        gate = runpy.run_path(str(ROOT / "scripts" / "stop_gate.py"))
+        state = gate["paths"](str(self.cwd), self.session, "claude")
+        state.write_text(json.dumps(dict(root=str(self.cwd.resolve()), task="demo",
+                                        state="exhausted", turn=None, checks=["unit"],
+                                        limit=2, stops=2, expires=1, recent=[["unit"]])),
+                         encoding="utf8")
+        self.control("arm", "demo", host="codex", fail=True)
+
+    def test_cancel_visible_to_external_reader_during_busy_stop(self):
+        gate = runpy.run_path(str(ROOT / "scripts" / "stop_gate.py"))
+        for host in ("codex", "claude"):
+            with self.subTest(host=host):
+                self.start("race-" + host, host=host)
+                state = gate["paths"](str(self.cwd), self.session, host)
+                with gate["lock"](state):
+                    if host == "codex":
+                        self.assertEqual(self.control("cancel", host=host)["state"], "cancelled")
+                    else:
+                        self.assertEqual(self.event("Interrupt", host=host), {})
+                    # Check the persisted state without calling status first.
+                    self.assertEqual(json.loads(state.read_bytes())["state"], "cancelled")
+
+    def test_legacy_history_kept_before_replacing_session_gate(self):
+        gate = runpy.run_path(str(ROOT / "scripts" / "stop_gate.py"))
+        state = gate["paths"](str(self.cwd), self.session, "claude")
+        for stops in (0, 1):
+            with self.subTest(stops=stops):
+                task = f"legacy{stops}"
+                self.journal(task, "init", "--checks", "unit")
+                state.write_text(json.dumps(dict(root=str(self.cwd.resolve()), task=task,
+                                            state="cancelled", turn=None, checks=["unit"],
+                                            limit=20, stops=stops, expires=1,
+                                            recent=[["unit"]] * stops)), encoding="utf8")
+                self.start(f"fresh{stops}")
+                self.control("cancel")
+                self.assertEqual(self.control("arm", task)["stops"], stops)
+                self.control("cancel")
+
+    def test_conflicting_legacy_counts_block_only_the_old_task(self):
+        self.journal("old", "init", "--checks", "unit")
+        gate = runpy.run_path(str(ROOT / "scripts" / "stop_gate.py"))
+        for count, host in enumerate(("codex", "claude"), 1):
+            path = gate["paths"](str(self.cwd), self.session, host)
+            legacy = dict(root=str(self.cwd.resolve()), task="old", turn="first",
+                          state="cancelled", checks=["unit"], limit=20,
+                          stops=count, expires=1, recent=[["unit"]] * count)
+            path.write_text(json.dumps(legacy), encoding="utf8")
+        self.control("arm", "old", fail=True)
+        self.start("unrelated")
+        self.assertTrue(self.event(prompt_id="new"))
+        self.control("cancel")
+        # Overwriting one of the session gates must not revive the old task.
+        self.control("arm", "old", host="codex", fail=True)
+
+    def test_inflight_stop_cannot_undo_cancel_or_rearm(self):
+        self.start(host="codex")
+        gate = runpy.run_path(str(ROOT / "scripts" / "stop_gate.py"))
+        state = gate["paths"](str(self.cwd), self.session, "codex")
+        before = json.loads(state.read_bytes())
+        original = gate["journal"]
+
+        def cancel_during_read(*args):
+            result = original(*args)
+            self.control("cancel", host="codex")
+            return result
+
+        event = dict(hook_event_name="Stop", cwd=str(self.cwd), session_id=self.session,
+                     turn_id="one", stop_hook_active=False)
+        with patch.dict(gate["hook"].__globals__, journal=cancel_during_read):
+            self.assertEqual(gate["hook"](event), {})
+        self.assertEqual(json.loads(state.read_bytes())["state"], "cancelled")
+        current = self.control("arm", "demo", host="codex")
+        self.assertEqual(current["stops"], 0)
+        self.assertNotEqual(current["activation"], before["activation"])
+        gate["cancel"](state, before)
+        self.assertEqual(json.loads(state.read_bytes()), current)
+
     def test_check_count_limit(self):
         checks = [f"case{i}" for i in range(80)]
         self.run_script("rounds.py", "demo", "init", "--checks", *checks, "extra", fail=True)

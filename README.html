@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ralph Loop Verified · Python v1.1.1</title><style>*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#182e3c;font:16px/1.7 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}main,header{max-width:1080px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:14px;font-weight:650}main{padding-top:0}a{color:#006863;text-underline-offset:.19em}section,details{padding:clamp(16px,3vw,34px);border:1px solid #d8e1e3;background:white;margin-bottom:14px;border-radius:18px}h1{font-size:clamp(1.8rem,4vw,2.65rem);letter-spacing:-.04em;line-height:1.2;margin:0}summary{cursor:pointer;font-size:1.25rem;font-weight:710;line-height:1.45;color:#104c52}summary::marker{color:#148779}h3{margin-top:1.6rem}pre{padding:16px;background:#102f3e;color:#cff9e6;overflow:auto;border-radius:10px}code{font-family:Consolas,monospace;font-size:.93em}p code,td code,li code{background:#e7f3f2;border-radius:4px;padding:.1em .22em}table{border-collapse:collapse;width:100%;font-size:.95em}.tbl{overflow:auto}td,th{vertical-align:top;text-align:left;padding:10px;border-bottom:1px solid #d8e1e3}th{background:#e7f3f2}nav{display:flex;flex-wrap:wrap;gap:.5em 1em;margin-bottom:16px}nav a{text-decoration:none;font-size:.95em}details:target{border-color:#148779}details[open] summary{padding-bottom:12px;border-bottom:1px solid #d8e1e3}ol,ul{padding-left:1.45em}header span{color:#006863;font-size:14px;letter-spacing:.06em}@media(max-width:650px){main,header{padding:12px}header{flex-wrap:wrap}table{min-width:500px}body{font-size:15px}}@media(prefers-reduced-motion:no-preference){details[open] article{animation:appear .18s ease-out}@keyframes appear{from{opacity:.3;transform:translateY(-4px)}}}@media print{details,section{border:0;padding:0}nav,header{display:none}.tbl,pre{overflow:visible;white-space:pre-wrap}table{min-width:0}body,pre{background:white;color:black;font-size:10pt}}</style></head>
-<body><header><span>PYTHON / v1.1.1</span><a href="README.ko.html">한국어</a><a href="README.md">Source</a></header>
+<title>Ralph Loop Verified · Python v1.1.2</title><style>*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#182e3c;font:16px/1.7 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}main,header{max-width:1080px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:14px;font-weight:650}main{padding-top:0}a{color:#006863;text-underline-offset:.19em}section,details{padding:clamp(16px,3vw,34px);border:1px solid #d8e1e3;background:white;margin-bottom:14px;border-radius:18px}h1{font-size:clamp(1.8rem,4vw,2.65rem);letter-spacing:-.04em;line-height:1.2;margin:0}summary{cursor:pointer;font-size:1.25rem;font-weight:710;line-height:1.45;color:#104c52}summary::marker{color:#148779}h3{margin-top:1.6rem}pre{padding:16px;background:#102f3e;color:#cff9e6;overflow:auto;border-radius:10px}code{font-family:Consolas,monospace;font-size:.93em}p code,td code,li code{background:#e7f3f2;border-radius:4px;padding:.1em .22em}table{border-collapse:collapse;width:100%;font-size:.95em}.tbl{overflow:auto}td,th{vertical-align:top;text-align:left;padding:10px;border-bottom:1px solid #d8e1e3}th{background:#e7f3f2}nav{display:flex;flex-wrap:wrap;gap:.5em 1em;margin-bottom:16px}nav a{text-decoration:none;font-size:.95em}details:target{border-color:#148779}details[open] summary{padding-bottom:12px;border-bottom:1px solid #d8e1e3}ol,ul{padding-left:1.45em}header span{color:#006863;font-size:14px;letter-spacing:.06em}@media(max-width:650px){main,header{padding:12px}header{flex-wrap:wrap}table{min-width:500px}body{font-size:15px}}@media(prefers-reduced-motion:no-preference){details[open] article{animation:appear .18s ease-out}@keyframes appear{from{opacity:.3;transform:translateY(-4px)}}}@media print{details,section{border:0;padding:0}nav,header{display:none}.tbl,pre{overflow:visible;white-space:pre-wrap}table{min-width:0}body,pre{background:white;color:black;font-size:10pt}}</style></head>
+<body><header><span>PYTHON / v1.1.2</span><a href="README.ko.html">한국어</a><a href="README.md">Source</a></header>
 <main><section><h1>Ralph Loop Verified</h1>
 <p><a href="README.ko.html">한국어</a> · <a href="SKILL.md">Skill</a> · <a href="tests">Tests</a> · <a href="LICENSE">License</a></p>
 <p>A Windows, macOS and Linux skill for running bounded verification loops in <strong>OpenAI Codex</strong> and <strong>Claude Code</strong>. The agent records which checks passed. If work is still pending when it tries to stop, the hook sends the missing check names back to the same session.</p>
-<p><strong>v1.1.1 · <a href="#verification-scope">Verification scope</a></strong> — All 36 automated tests passed locally on Windows. This patch fixes long journals, cancellation, retry limits, Windows paths and recovery after a failed installation.</p>
+<p><strong>v1.1.2 · <a href="#verification-scope">Verification scope</a></strong> — Keep retry limits across upgrades and make cancellation visible to other tools while a Stop is in progress.</p>
 <pre><code class="language-text">Explicit request → define checks → run checks → record results → Stop
                            ↑                                      │
                            └── RALPH_RETRY with pending checks ───┤
@@ -104,7 +104,32 @@ python3 -I -S -B install.py
 <p><strong>Optional session-only plugin.</strong> If you skipped the Claude installer and have Python 3.12+ as <code>python</code> on PATH, launch <code>claude --plugin-dir &quot;/absolute/path/to/ralph-loop-python&quot;</code> from the project and invoke <code>/codex-ralph:ralph-loop</code>. Do not combine the plugin and the installed Claude hooks. Anthropic's <code>/ralph-loop</code> is a separate plugin.</p>
 <p>Codex uses <code>CODEX_THREAD_ID</code> or <code>CODEX_SESSION_ID</code> and expects <code>turn_id</code>. Claude Code uses <code>CLAUDE_CODE_SESSION_ID</code>, optional <code>prompt_id</code> and a Stop response with <code>additionalContext</code>. Both use a local task journal. No jq or completion phrase is required.</p>
 </article></details>
-<details id="verification-scope" ><summary>Verification scope</summary><article><h3>v1.1.1 changes and tests</h3>
+<details id="verification-scope" ><summary>Verification scope</summary><article><h3>v1.1.2 changes and tests</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Behavior in v1.1.2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Resuming an older task</td>
+<td>If the task has no <code>.budget</code> file, the gate recovers the Stop count and recent pending checks from a matching session record in the same project. An exhausted task stays closed.</td>
+</tr>
+<tr>
+<td>Conflicting histories</td>
+<td>If the counts from multiple sessions cannot be combined safely, the gate refuses to resume that task. A new task with a different ID can still start.</td>
+</tr>
+<tr>
+<td>Cancelling during Stop</td>
+<td>Cancellation is saved independently of the session lock. Other tools can read <code>cancelled</code> from the state file without calling <code>status</code> first. A stale Stop cannot overwrite a new activation.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Updating</strong> — Finish active tasks first. For standalone Python installations managed by the installer, run <code>git pull --ff-only</code> in the clone. Preview the original installation command with <code>--dry-run</code>, then run it again with the same options and without <code>--dry-run</code>. Restart the clients and review the hooks. Keep the project's <code>.ralph-loop/</code> directory. Deleted history cannot be recovered.</p>
+<p><strong>Verification</strong> — All <a href="tests">42 automated tests</a> passed on Windows with Python 3.12.10. Six tests for history migration and cancellation supplement the original 36. See <a href="https://github.com/papas-j1/ralph-loop-python/actions/workflows/tests.yml">GitHub Actions</a> for results by platform. The live desktop observations below come from earlier trials.</p>
+<h3>v1.1.1 changes and tests</h3>
 <p>Windows · Python 3.12.10 · <a href="tests">36 local tests</a> passed with zero failures or skips. We used temporary profiles and simulated sessions.</p>
 <p><strong><a href="https://github.com/papas-j1/ralph-loop-python/actions/runs/50593043952">GitHub Actions for bc0185f</a></strong> — 36 tests passed on Windows, 33 on macOS and 33 on Ubuntu. macOS and Ubuntu each skipped three Windows-only tests. All three jobs used simulated sessions.</p>
 <div class="tbl"><table>
@@ -138,8 +163,8 @@ python3 -I -S -B install.py
 </tbody>
 </table></div>
 <p><code>.ralph-loop/task-&lt;task&gt;.budget</code> stores the Stop history. Give each new task its own ID. Keep existing records intact when a task reaches its limit.</p>
-<h3>Windows desktop retry check · 20 December 2026</h3>
-<p><strong>Live sessions</strong> — We tested a local build whose Stop hook code differed from the public tag. After restarting both apps, we opened a fresh local conversation in each. We left one check pending and recorded it as passed only after the same conversation received a retry request.</p>
+<h3>v1.1.1 · Windows desktop retry check · 20 December 2026</h3>
+<p><strong>Live sessions</strong> — We tested a local build whose Stop hook code differed from the public v1.1.1 tag. After restarting both apps, we opened a fresh local conversation in each. We left one check pending and recorded it as passed only after the same conversation received a retry request.</p>
 <div class="tbl"><table>
 <thead>
 <tr>

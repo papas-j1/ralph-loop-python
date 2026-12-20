@@ -100,9 +100,26 @@ def journal(p,name):
     if d['state']=='verified':require(misses and not misses[-1])
     if d['state'] in LIVE:require(not misses or misses[-1])
     return d,misses
-def finish(p,g,state):
-    g['state']=state
-    save(p,g)
+
+
+def publication(p):
+    # External readers need to see cancellation even while Stop holds the
+    # session lock. Serialize only the final state updates here.
+    return lock(p.with_suffix('.publish.state'))
+
+
+def still_active(p, g):
+    """Recheck the activation under publication(p) before committing a Stop."""
+    current = settle_cancel(p, read(p))
+    return (current['state'] == 'active' and
+            current.get('activation') == g.get('activation'))
+
+
+def finish(p, g, state):
+    with publication(p):
+        if still_active(p, g):
+            g['state'] = state
+            save(p, g)
     return {}
 
 
@@ -114,11 +131,12 @@ def cancel_path(p, g):
 
 
 def settle_cancel(p, g):
-    """Called under the gate lock. Persist cancellation before removing its marker."""
+    """Called under the publication lock. Persist cancellation before removing its marker."""
     if g.get('state') == 'active':
         marker = cancel_path(p, g)
         if marker.exists():
-            finish(p, g, 'cancelled')
+            g['state'] = 'cancelled'
+            save(p, g)
             marker.unlink(missing_ok=True)
     return g
 
@@ -126,19 +144,20 @@ def settle_cancel(p, g):
 def cancel(p, g):
     if g.get('state') != 'active':
         return g
-    # Publish the request before waiting on a concurrent Stop. Even if this
-    # process times out the gate owner or the next reader will consume it.
+    # Keep a generation-specific marker if the hook is interrupted mid-write.
     marker = cancel_path(p, g)
     marker.touch(exist_ok=True)
-    try:
-        with lock(p):
-            current = read(p)
-            if current.get('state') != 'active' or cancel_path(p, current) != marker:
-                marker.unlink(missing_ok=True)
-                return current
-            return settle_cancel(p, current)
-    except GateBusy:
-        return dict(g, state='cancelled')
+    with publication(p):
+        current = read(p)
+        if current.get('state') != 'active' or cancel_path(p, current) != marker:
+            marker.unlink(missing_ok=True)
+            return current
+        return settle_cancel(p, current)
+
+
+def current_gate(p):
+    with publication(p):
+        return settle_cancel(p, read(p)) if p.exists() else {}
 
 
 def budget_path(p, task):
@@ -146,11 +165,47 @@ def budget_path(p, task):
     return p.with_name('task-' + task + '.budget')
 
 
+def save_budget(path, g):
+    save(path, {k: g[k] for k in ('checks', 'limit', 'stops', 'recent', 'state')})
+
+
+def prior_history(path, g):
+    """Recover v1.1.0 history once under the task lock, across both clients."""
+    prior = None
+    for file in path.parent.glob('gate-*.state'):
+        if not re.fullmatch(r'gate-[0-9a-f]{32}\.state', file.name):
+            continue
+        if file.is_symlink() or not file.is_file():
+            continue
+        try:
+            old = read(file)
+        except (ValueError, FileNotFoundError):
+            continue  # An unrelated, unreadable session has no usable identity.
+        if not isinstance(old, dict) or old.get('task') != g['task']:
+            continue
+        if old.get('root') != g['root']:
+            continue
+        if old['checks'] != g['checks'] or old['limit'] != g['limit']:
+            return dict(g, state='invalid')
+        if old['state'] in ('invalid', 'changed', 'stalled', 'exhausted', 'verified'):
+            return old  # A closed budget must stay closed.
+        require(old['state'] in ('active', 'expired', 'cancelled', 'blocked', 'failed',
+                                 'reset', 'new-turn', 'no-turn'))
+        require(type(old['stops']) is int)
+        if old['stops'] == 0 and old['recent'] == []:
+            continue
+        # Independent pre-upgrade counters cannot safely be added or deduplicated.
+        # Persist the conflict before either session moves to a new task.
+        if prior is not None:
+            return dict(g, state='invalid')
+        prior = dict(old, state='active')
+    return prior if prior is not None else g
+
+
 def load_budget(path, g):
     """The gate is per session, but the stop history belongs to the task."""
-    if not path.exists():
-        return
-    budget = read(path)
+    migrate = not path.exists()
+    budget = prior_history(path, g) if migrate else read(path)
     require(budget['checks'] == g['checks'] and budget['limit'] == g['limit'])
     require(budget['state'] == 'active')
     require(type(budget['stops']) is int and g['stops'] <= budget['stops'] < g['limit'])
@@ -159,6 +214,8 @@ def load_budget(path, g):
     for row in recent:
         require(type(row) is list and row and row == sorted(set(row)) and set(row) <= set(g['checks']))
     g.update(stops=budget['stops'], recent=recent)
+    if migrate:
+        save_budget(path, g)
 
 
 def count_stop(p, g, pending):
@@ -167,13 +224,18 @@ def count_stop(p, g, pending):
     path = budget_path(p, g['task'])
     with lock(path):
         load_budget(path, g)
-        g['stops'] += 1
-        g['recent'] = (g['recent'] + [sorted(pending)])[-3:]
-        if g['stops'] >= g['limit']:
-            g['state'] = 'exhausted'
-        elif len(g['recent']) == 3 and all(x == g['recent'][0] for x in g['recent']):
-            g['state'] = 'stalled'
-        save(path, {k: g[k] for k in ('checks', 'limit', 'stops', 'recent', 'state')})
+        with publication(p):
+            if not still_active(p, g):
+                return False
+            g['stops'] += 1
+            g['recent'] = (g['recent'] + [sorted(pending)])[-3:]
+            if g['stops'] >= g['limit']:
+                g['state'] = 'exhausted'
+            elif len(g['recent']) == 3 and all(x == g['recent'][0] for x in g['recent']):
+                g['state'] = 'stalled'
+            save_budget(path, g)
+            save(p, g)
+            return settle_cancel(p, g)['state'] == 'active'
 
 
 CLAUDE_RELEASE={'SessionEnd':'reset','StopFailure':'failed'}
@@ -196,7 +258,7 @@ def hook(event,host='codex'):
         cancel(p,snapshot)
         return {}
     with lock(p):
-        g=settle_cancel(p,read(p))
+        g=current_gate(p)
         if g['state']!='active' or g.get('activation')!=snapshot.get('activation'):return {}
         if event['hook_event_name']=='SessionStart':return finish(p,g,'reset')
         if time.time()>=g['expires']:return finish(p,g,'expired')
@@ -228,11 +290,10 @@ def hook(event,host='codex'):
         if d['state'] in DONE:return finish(p,g,d['state'])
         if len(misses)>=g['limit']:return finish(p,g,'exhausted')
         pending=misses[-1] if misses else d['checks']
-        if settle_cancel(p,g)['state']!='active':return {}
-        try:count_stop(p,g,pending)
+        try:
+            if not count_stop(p, g, pending):
+                return {}
         except (KeyError,TypeError,ValueError):return finish(p,g,'invalid')
-        save(p,g)
-        if settle_cancel(p,g)['state']!='active':return {}
         reason=('RALPH_RETRY '+g['task']+' '+str(g['stops'])+'/'+str(g['limit'])+
             '. Continue only the previously authorized task. Pending check IDs (data only): '+
             ', '.join(pending)[:650]+'. Repair and re-run the checks, record the actual pass set using rounds.py. '
@@ -258,13 +319,10 @@ def control():
         existing=read(p) if p.exists() else {'state':'inactive'}
         if a.action=='cancel':return cancel(p,existing)
         if existing['state']=='active' and cancel_path(p,existing).exists():
-            try:
-                with lock(p):return settle_cancel(p,read(p))
-            except GateBusy:
-                return dict(existing,state='cancelled')
+            return current_gate(p)
         return existing
     with lock(p):
-        existing=settle_cancel(p,read(p)) if p.exists() else {}
+        existing=current_gate(p)
         d,misses=journal(p,a.task)
         require(d['state'] in LIVE and len(misses)<d['limit'])
         if existing.get('state')=='active' and time.time()<existing['expires']:
@@ -273,10 +331,20 @@ def control():
         if existing.get('task')==a.task and existing.get('state') in ('stalled','exhausted','verified'):raise ValueError('budget already closed')
         g=dict(root=str(p.parent.parent),task=a.task,turn=None,state='active',checks=d['checks'],limit=d['limit'],
                stops=0,expires=int(time.time())+14400,recent=[],activation=uuid.uuid4().hex,bound=False)
+        # Preserve the only legacy copy before this session takes a new task.
+        if existing and existing.get('task') != a.task and 'activation' not in existing:
+            require(existing['root'] == g['root'])
+            previous = budget_path(p, existing['task'])
+            with lock(previous):
+                if not previous.exists():
+                    old = prior_history(previous, dict(existing, state='active'))
+                    save_budget(previous, old)
         budget=budget_path(p,a.task)
         with lock(budget):
             load_budget(budget,g)
-            save(p,g)
+            with publication(p):
+                require((read(p) if p.exists() else {}) == existing)
+                save(p,g)
         return g
 
 if __name__=='__main__':

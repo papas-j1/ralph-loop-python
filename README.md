@@ -4,7 +4,7 @@
 
 A Windows, macOS and Linux skill for running bounded verification loops in **OpenAI Codex** and **Claude Code**. The agent records which checks passed. If work is still pending when it tries to stop, the hook sends the missing check names back to the same session.
 
-**v1.1.1 · [Verification scope](#verification-scope)** — All 36 automated tests passed locally on Windows. This patch fixes long journals, cancellation, retry limits, Windows paths and recovery after a failed installation.
+**v1.1.2 · [Verification scope](#verification-scope)** — Keep retry limits across upgrades and make cancellation visible to other tools while a Stop is in progress.
 
 ```text
 Explicit request → define checks → run checks → record results → Stop
@@ -99,6 +99,18 @@ Codex uses `CODEX_THREAD_ID` or `CODEX_SESSION_ID` and expects `turn_id`. Claude
 
 ## Verification scope
 
+### v1.1.2 changes and tests
+
+| Scenario | Behavior in v1.1.2 |
+| --- | --- |
+| Resuming an older task | If the task has no `.budget` file, the gate recovers the Stop count and recent pending checks from a matching session record in the same project. An exhausted task stays closed. |
+| Conflicting histories | If the counts from multiple sessions cannot be combined safely, the gate refuses to resume that task. A new task with a different ID can still start. |
+| Cancelling during Stop | Cancellation is saved independently of the session lock. Other tools can read `cancelled` from the state file without calling `status` first. A stale Stop cannot overwrite a new activation. |
+
+**Updating** — Finish active tasks first. For standalone Python installations managed by the installer, run `git pull --ff-only` in the clone. Preview the original installation command with `--dry-run`, then run it again with the same options and without `--dry-run`. Restart the clients and review the hooks. Keep the project's `.ralph-loop/` directory. Deleted history cannot be recovered.
+
+**Verification** — All [42 automated tests](tests) passed on Windows with Python 3.12.10. Six tests for history migration and cancellation supplement the original 36. See [GitHub Actions](https://github.com/papas-j1/ralph-loop-python/actions/workflows/tests.yml) for results by platform. The live desktop observations below come from earlier trials.
+
 ### v1.1.1 changes and tests
 
 Windows · Python 3.12.10 · [36 local tests](tests) passed with zero failures or skips. We used temporary profiles and simulated sessions.
@@ -115,9 +127,9 @@ Windows · Python 3.12.10 · [36 local tests](tests) passed with zero failures o
 
 `.ralph-loop/task-<task>.budget` stores the Stop history. Give each new task its own ID. Keep existing records intact when a task reaches its limit.
 
-### Windows desktop retry check · 20 December 2026
+### v1.1.1 · Windows desktop retry check · 20 December 2026
 
-**Live sessions** — We tested a local build whose Stop hook code differed from the public tag. After restarting both apps, we opened a fresh local conversation in each. We left one check pending and recorded it as passed only after the same conversation received a retry request.
+**Live sessions** — We tested a local build whose Stop hook code differed from the public v1.1.1 tag. After restarting both apps, we opened a fresh local conversation in each. We left one check pending and recorded it as passed only after the same conversation received a retry request.
 
 | App | First attempt to finish | Automatic retries | Final journal and gate states |
 | --- | --- | --- | --- |
