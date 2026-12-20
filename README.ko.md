@@ -101,7 +101,9 @@ Codex는 `CODEX_THREAD_ID` 또는 `CODEX_SESSION_ID`와 `turn_id`를 사용합�
 
 ### v1.1.1 변경 사항과 검증
 
-Windows · Python 3.12.10 · [자동 시험 36건](tests) 통과 · 실패 0건 · 건너뜀 0건. 임시 사용자 폴더와 모의 세션을 사용했습니다. 이번 로컬 시험에는 실제 데스크톱 대화와 macOS·Linux 실행이 포함되지 않았습니다. [버전별 자동 시험 기록](https://github.com/papas-j1/ralph-loop-python/actions/workflows/tests.yml)에서 운영체제별 결과를 확인하세요.
+Windows · Python 3.12.10 · [로컬 자동 시험 36건](tests) 통과 · 실패 0건 · 건너뜀 0건. 임시 사용자 폴더와 모의 세션을 사용했습니다. 아래 데스크톱 실사용 기록은 v1.1.0에서 확인했습니다.
+
+**[공개판 bc0185f의 GitHub Actions 결과](https://github.com/papas-j1/ralph-loop-python/actions/runs/50593043952)** — Windows 36건, macOS 33건, Ubuntu 33건이 통과했습니다. macOS와 Ubuntu는 각각 Windows 전용 시험 3건을 건너뛰었습니다. 세 운영체제의 시험은 모의 세션을 사용했습니다.
 
 | 수정 항목 | 확인한 동작 |
 | --- | --- |

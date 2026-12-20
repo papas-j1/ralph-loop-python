@@ -105,7 +105,8 @@ python3 -I -S -B install.py
 <p>Codex uses <code>CODEX_THREAD_ID</code> or <code>CODEX_SESSION_ID</code> and expects <code>turn_id</code>. Claude Code uses <code>CLAUDE_CODE_SESSION_ID</code>, optional <code>prompt_id</code> and a Stop response with <code>additionalContext</code>. Both use a local task journal. No jq or completion phrase is required.</p>
 </article></details>
 <details id="verification-scope" ><summary>Verification scope</summary><article><h3>v1.1.1 changes and tests</h3>
-<p>Windows · Python 3.12.10 · <a href="tests">36 automated tests</a> passed, zero failures and zero skips. The local run used temporary profiles and simulated sessions. It did not include live desktop chats or runs on macOS or Linux. See <a href="https://github.com/papas-j1/ralph-loop-python/actions/workflows/tests.yml">workflow runs</a> for results by platform and commit.</p>
+<p>Windows · Python 3.12.10 · <a href="tests">36 local tests</a> passed with zero failures or skips. We used temporary profiles and simulated sessions. The live desktop trials below were run on v1.1.0.</p>
+<p><strong><a href="https://github.com/papas-j1/ralph-loop-python/actions/runs/50593043952">GitHub Actions for bc0185f</a></strong> — 36 tests passed on Windows, 33 on macOS and 33 on Ubuntu. macOS and Ubuntu each skipped three Windows-only tests. All three jobs used simulated sessions.</p>
 <div class="tbl"><table>
 <thead>
 <tr>

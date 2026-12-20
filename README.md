@@ -101,7 +101,9 @@ Codex uses `CODEX_THREAD_ID` or `CODEX_SESSION_ID` and expects `turn_id`. Claude
 
 ### v1.1.1 changes and tests
 
-Windows · Python 3.12.10 · [36 automated tests](tests) passed, zero failures and zero skips. The local run used temporary profiles and simulated sessions. It did not include live desktop chats or runs on macOS or Linux. See [workflow runs](https://github.com/papas-j1/ralph-loop-python/actions/workflows/tests.yml) for results by platform and commit.
+Windows · Python 3.12.10 · [36 local tests](tests) passed with zero failures or skips. We used temporary profiles and simulated sessions. The live desktop trials below were run on v1.1.0.
+
+**[GitHub Actions for bc0185f](https://github.com/papas-j1/ralph-loop-python/actions/runs/50593043952)** — 36 tests passed on Windows, 33 on macOS and 33 on Ubuntu. macOS and Ubuntu each skipped three Windows-only tests. All three jobs used simulated sessions.
 
 | Fix | Verified behavior |
 | --- | --- |
